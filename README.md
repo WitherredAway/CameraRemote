@@ -11,6 +11,13 @@ Made with help from [Devin AI](https://devin.ai).
   <a href="https://discord.gg/gK6wQywwzb"><img src="https://img.shields.io/badge/Join-Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" /></a>
 </p>
 
+> **[v2.0.0 is out!](https://github.com/WitherredAway/CameraRemote/releases/tag/v2.0.0)**
+> - **Double pinch to shoot**, with optional calibration
+> - **Timer, burst and preview toggles**, plus a cancellable countdown with a beep
+> - **Pause/resume and snap photo** while recording video
+> - **The watch follows the phone**: photo, video, recording and flash changes made on the phone show up on the watch
+> - **Hold any button** to see its name
+
 ---
 
 ## Double pinch to shoot
