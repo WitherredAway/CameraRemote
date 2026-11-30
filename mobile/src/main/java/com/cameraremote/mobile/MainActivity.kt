@@ -250,7 +250,8 @@ class MainActivity : AppCompatActivity() {
                     if (nodes.isNotEmpty()) {
                         val watchName = nodes.first().displayName
                         binding.watchStatusIcon.setImageResource(R.drawable.ic_check_circle)
-                        binding.watchStatusText.text = "Watch connected ($watchName)"
+                        val remote = if (CameraControlService.isRemoteOpen) "open" else "closed"
+                        binding.watchStatusText.text = "Watch connected ($watchName)\nWatch remote: $remote"
                     } else {
                         binding.watchStatusIcon.setImageResource(R.drawable.ic_error_circle)
                         binding.watchStatusText.text = "No watch connected"
