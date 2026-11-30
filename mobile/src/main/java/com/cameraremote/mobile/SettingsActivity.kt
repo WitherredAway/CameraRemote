@@ -22,6 +22,7 @@ class SettingsActivity : AppCompatActivity() {
         private const val KEY_VIBRATE_ON_COUNTDOWN = "vibrate_on_countdown"
         private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
         private const val KEY_PINCH_SENSITIVITY = "pinch_sensitivity"
+        private const val KEY_PINCH_USES_TIMER = "pinch_uses_timer"
         private const val KEY_TIMESTAMP = "timestamp"
 
         // Validation ranges — Camera Control
@@ -69,6 +70,7 @@ class SettingsActivity : AppCompatActivity() {
         val vibrateCountdownSwitch = findViewById<SwitchMaterial>(R.id.vibrateCountdownSwitch)
         val pinchShutterSwitch = findViewById<SwitchMaterial>(R.id.pinchShutterSwitch)
         val pinchSensitivityInput = findViewById<EditText>(R.id.pinchSensitivityInput)
+        val pinchTimerSwitch = findViewById<SwitchMaterial>(R.id.pinchTimerSwitch)
 
         val saveButton = findViewById<MaterialButton>(R.id.saveSettingsButton)
 
@@ -87,11 +89,12 @@ class SettingsActivity : AppCompatActivity() {
         vibrateCountdownSwitch.isChecked = settings.isVibrateOnCountdownEnabled()
         pinchShutterSwitch.isChecked = settings.isPinchShutterEnabled()
         pinchSensitivityInput.setText(settings.getPinchSensitivity().toString())
+        pinchTimerSwitch.isChecked = settings.isPinchUsesTimer()
 
         // Show save button when any setting changes
         val showSave = { saveButton.visibility = android.view.View.VISIBLE }
 
-        val switches = listOf(autoOpenCameraSwitch, shutterFallbackSwitch, vibrateCountdownSwitch, pinchShutterSwitch)
+        val switches = listOf(autoOpenCameraSwitch, shutterFallbackSwitch, vibrateCountdownSwitch, pinchShutterSwitch, pinchTimerSwitch)
         for (sw in switches) {
             sw.setOnCheckedChangeListener { _, _ -> showSave() }
         }
@@ -179,6 +182,7 @@ class SettingsActivity : AppCompatActivity() {
             settings.setVibrateOnCountdownEnabled(vibrateCountdownSwitch.isChecked)
             settings.setPinchShutterEnabled(pinchShutterSwitch.isChecked)
             settings.setPinchSensitivity(pinchSensitivity)
+            settings.setPinchUsesTimer(pinchTimerSwitch.isChecked)
 
             // Sync watch settings via Wearable Data Layer
             syncWatchSettings()
@@ -196,6 +200,7 @@ class SettingsActivity : AppCompatActivity() {
                 dataMap.putBoolean(KEY_VIBRATE_ON_COUNTDOWN, settings.isVibrateOnCountdownEnabled())
                 dataMap.putBoolean(KEY_PINCH_SHUTTER, settings.isPinchShutterEnabled())
                 dataMap.putInt(KEY_PINCH_SENSITIVITY, settings.getPinchSensitivity())
+                dataMap.putBoolean(KEY_PINCH_USES_TIMER, settings.isPinchUsesTimer())
                 dataMap.putLong(KEY_TIMESTAMP, System.currentTimeMillis())
             }
             com.google.android.gms.wearable.Wearable.getDataClient(this)

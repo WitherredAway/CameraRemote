@@ -32,7 +32,7 @@ Perfect for group photos, tripod shots, vlogging, or any time your phone is out 
 - **Switch Camera** — toggle between front and rear cameras
 - **Bezel Zoom** — rotate the watch bezel to zoom in/out with speed-proportional acceleration
 - **Back Button Shutter** — the watch back button takes a photo
-- **Double Pinch Shutter** — double pinch with your watch hand to take a photo (off by default, optional per-wrist calibration from the watch's help page)
+- **Double Pinch Shutter** — double pinch with your watch hand to start the timer or take a photo (off by default, optional per-wrist calibration from the watch's help page)
 - **Burst Capture** — long-press shutter for rapid photos with click-confirmed sequencing (each shot waits for shutter confirmation before the next)
 - **Burst Timer** — countdown timer followed by burst capture
 - **Photo Preview** — view captured photos on the watch with save/delete options

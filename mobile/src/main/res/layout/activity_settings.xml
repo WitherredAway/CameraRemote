@@ -172,9 +172,20 @@
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Double Pinch to Capture" android:textSize="15sp" android:textColor="?colorOnSurface" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="Double pinch with your watch hand to fire the shutter while the remote is open. Calibrate from ? on the watch if it misses or misfires" android:textSize="12sp" android:textColor="?colorOutline" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="Double pinch with your watch hand to capture while the remote is open. Calibrate from ? on the watch if it misses or misfires" android:textSize="12sp" android:textColor="?colorOutline" />
         </LinearLayout>
         <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/pinchShutterSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    </LinearLayout>
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="14dp" android:background="?colorOutlineVariant" android:alpha="0.3" />
+
+    <!-- Double Pinch Starts Timer -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Double Pinch Starts Timer" android:textSize="15sp" android:textColor="?colorOnSurface" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="On: a double pinch works like the timer button, so a misfire is just a countdown you can cancel by pinching again. Off: it fires the shutter right away" android:textSize="12sp" android:textColor="?colorOutline" />
+        </LinearLayout>
+        <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/pinchTimerSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content" />
     </LinearLayout>
 
     <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="14dp" android:background="?colorOutlineVariant" android:alpha="0.3" />

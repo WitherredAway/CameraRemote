@@ -63,6 +63,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private const val KEY_VIBRATE_COUNTDOWN = "vibrate_on_countdown"
         private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
         private const val KEY_PINCH_SENSITIVITY = "pinch_sensitivity"
+        private const val KEY_PINCH_USES_TIMER = "pinch_uses_timer"
 
         // Our own buzzes and screen taps jolt the watch too, so pinch detection skips them
         private const val PINCH_SUPPRESS_MS = 300L
@@ -104,6 +105,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private var vibrateOnCountdown = true
     private var pinchShutterEnabled = false
     private var pinchSensitivity = 0
+    private var pinchUsesTimer = true
     private var pinchDetector: DoublePinchDetector? = null
     private var isActive = false
     private var captureCount = 0
@@ -232,6 +234,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         vibrateOnCountdown = prefs.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
         pinchShutterEnabled = prefs.getBoolean(KEY_PINCH_SHUTTER, false)
         pinchSensitivity = prefs.getInt(KEY_PINCH_SENSITIVITY, 0)
+        pinchUsesTimer = prefs.getBoolean(KEY_PINCH_USES_TIMER, true)
         updatePinchDetector()
 
         // Then try to load latest from DataClient
@@ -258,9 +261,10 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             pinchSensitivity != dataMap.getInt(KEY_PINCH_SENSITIVITY, 0)
         pinchShutterEnabled = dataMap.getBoolean(KEY_PINCH_SHUTTER, false)
         pinchSensitivity = dataMap.getInt(KEY_PINCH_SENSITIVITY, 0)
+        pinchUsesTimer = dataMap.getBoolean(KEY_PINCH_USES_TIMER, true)
         saveSettingsLocally()
         Log.d(TAG, "$source: haptic=${hapticDurationMs}ms, timer=${timerSeconds}s, vibrateCountdown=$vibrateOnCountdown, " +
-            "pinch=$pinchShutterEnabled, pinchSensitivity=$pinchSensitivity")
+            "pinch=$pinchShutterEnabled, pinchSensitivity=$pinchSensitivity, pinchUsesTimer=$pinchUsesTimer")
         if (pinchChanged) updatePinchDetector()
     }
 
@@ -271,6 +275,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             .putBoolean(KEY_VIBRATE_COUNTDOWN, vibrateOnCountdown)
             .putBoolean(KEY_PINCH_SHUTTER, pinchShutterEnabled)
             .putInt(KEY_PINCH_SENSITIVITY, pinchSensitivity)
+            .putBoolean(KEY_PINCH_USES_TIMER, pinchUsesTimer)
             .apply()
     }
 
@@ -281,8 +286,13 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         if (!isActive || !pinchShutterEnabled) return
         pinchDetector = DoublePinchDetector(this, PinchProfile.load(this), pinchSensitivity) { _, _ ->
             runOnUiThread {
-                Log.d(TAG, "Double pinch -> shutter")
-                triggerShutter()
+                if (pinchUsesTimer) {
+                    Log.d(TAG, "Double pinch -> timer")
+                    toggleCountdown()
+                } else {
+                    Log.d(TAG, "Double pinch -> shutter")
+                    triggerShutter()
+                }
             }
         }.also { it.start() }
     }
@@ -399,16 +409,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         }
 
         // Timer: tap to start/cancel countdown, long-press to change duration
-        binding.btnTimer.setOnClickListener {
-            vibrate()
-            if (isCountdownActive) {
-                Log.d(TAG, "Timer clicked: cancelling countdown")
-                cancelCountdown()
-            } else {
-                Log.d(TAG, "Timer clicked: starting ${timerSeconds}s countdown")
-                startCountdown()
-            }
-        }
+        binding.btnTimer.setOnClickListener { toggleCountdown() }
         binding.btnTimer.setOnLongClickListener {
             timerSeconds = when (timerSeconds) {
                 3 -> 5
@@ -418,6 +419,18 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             vibrate()
             binding.tvStatus.text = "Timer: ${timerSeconds}s"
             true
+        }
+    }
+
+    /** The timer button: starts a countdown, or cancels the running one. */
+    private fun toggleCountdown() {
+        vibrate()
+        if (isCountdownActive) {
+            Log.d(TAG, "Timer: cancelling countdown")
+            cancelCountdown()
+        } else {
+            Log.d(TAG, "Timer: starting ${timerSeconds}s countdown")
+            startCountdown()
         }
     }
 

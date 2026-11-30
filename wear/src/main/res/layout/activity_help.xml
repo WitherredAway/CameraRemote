@@ -431,7 +431,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Double pinch with your watch hand to fire the shutter while this app is open. Turn it on in the phone app: Settings > Double Pinch to Capture.\n\nThe default values should work. If it misses pinches or fires on its own, calibrate it to your wrist (about 1 minute)."
+                android:text="Double pinch with your watch hand to capture while this app is open. By default it starts the timer, and another double pinch cancels it. Turn it on in the phone app: Settings > Double Pinch to Capture.\n\nThe default values should work. If it misses pinches or fires on its own, calibrate it to your wrist (about 1 minute)."
                 android:textColor="#B0B0B0"
                 android:textSize="11sp"
                 android:lineSpacingExtra="2dp"
