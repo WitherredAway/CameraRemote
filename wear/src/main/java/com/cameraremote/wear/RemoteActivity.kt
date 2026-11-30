@@ -70,6 +70,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         // Our own buzzes and screen taps jolt the watch too, so pinch detection skips them
         private const val PINCH_SUPPRESS_MS = 300L
         private const val BUTTON_NAME_MS = 1500L
+        private const val PHOTO_ONLY = "Photo only"
         private val RECORDING_ENDED_STATUSES = setOf("camera_opened", "photo_mode", "gallery_opened")
 
         // Message/Data paths
@@ -130,7 +131,14 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private var isRecording = false
         set(value) { field = value; updateShutterIcon() }
     private var isVideoMode = false
-        set(value) { field = value; updateShutterIcon() }
+        set(value) {
+            field = value
+            updateShutterIcon()
+            runOnUiThread {
+                updateBurstButton()
+                updatePreviewButton()
+            }
+        }
     private var isBursting = false
         set(value) { field = value; updateShutterIcon() }
     // Not saved, so burst is off every time the app opens
@@ -244,8 +252,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
     private fun updateBurstButton() {
         if (!::binding.isInitialized) return
-        showToggle(binding.btnBurstTimer, burstMode, R.drawable.bg_btn_burst)
-        binding.btnBurstTimer.contentDescription = if (burstMode) "Burst on" else "Burst off"
+        showToggle(binding.btnBurstTimer, burstMode, R.drawable.bg_btn_burst, photoOnly = true)
+        binding.btnBurstTimer.contentDescription = photoOnlyName(if (burstMode) "Burst on" else "Burst off")
     }
 
     private fun updateTimerButton() {
@@ -259,8 +267,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
     private fun updatePreviewButton() {
         if (!::binding.isInitialized) return
-        showToggle(binding.btnPreview, previewMode, R.drawable.bg_btn_preview)
-        binding.btnPreview.contentDescription = if (previewMode) "Preview on" else "Preview off"
+        showToggle(binding.btnPreview, previewMode, R.drawable.bg_btn_preview, photoOnly = true)
+        binding.btnPreview.contentDescription = photoOnlyName(if (previewMode) "Preview on" else "Preview off")
     }
 
     private fun updateFlashButton() = runOnUiThread {
@@ -268,9 +276,27 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         binding.btnFlash.contentDescription = if (flashOn) "Flash on" else "Flash off"
     }
 
-    /** Mode buttons are gray when off and their own color when on. */
-    private fun showToggle(button: ImageButton, on: Boolean, onBackground: Int) {
-        button.setBackgroundResource(if (on) onBackground else R.drawable.bg_btn_off)
+    /** Mode buttons are gray when off, their own color when on, and dark gray when video mode can't use them. */
+    private fun showToggle(button: ImageButton, on: Boolean, onBackground: Int, photoOnly: Boolean = false) {
+        val disabled = photoOnly && isVideoMode
+        button.setBackgroundResource(
+            when {
+                disabled -> R.drawable.bg_btn_disabled
+                on -> onBackground
+                else -> R.drawable.bg_btn_off
+            }
+        )
+        if (disabled) button.setColorFilter(getColor(R.color.icon_disabled)) else button.clearColorFilter()
+    }
+
+    private fun photoOnlyName(name: String) = if (isVideoMode) "$name, photo only" else name
+
+    /** Burst and preview do nothing in video mode, so a tap there just says so. */
+    private fun blockedInVideo(): Boolean {
+        if (!isVideoMode) return false
+        vibrate()
+        binding.tvStatus.text = PHOTO_ONLY
+        return true
     }
 
 
@@ -408,6 +434,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
         // Preview: tap toggles it, and shutter photos get sent back to the watch while it's on
         binding.btnPreview.setOnClickListener {
+            if (blockedInVideo()) return@setOnClickListener
             vibrate()
             previewMode = !previewMode
             Log.d(TAG, "Preview mode: $previewMode")
@@ -417,6 +444,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
         // Burst: tap toggles it, and the shutter fires a burst while it's on
         binding.btnBurstTimer.setOnClickListener {
+            if (blockedInVideo()) return@setOnClickListener
             vibrate()
             burstMode = !burstMode
             Log.d(TAG, "Burst mode: $burstMode")
