@@ -121,6 +121,11 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     // Not saved, so burst is off every time the app opens
     private var burstMode = false
         set(value) { field = value; updateBurstButton() }
+    private var previewMode = false
+        set(value) { field = value; updatePreviewButton() }
+    // Only known from the phone's flash_on / flash_off replies, so it starts off
+    private var flashOn = false
+        set(value) { field = value; updateFlashButton() }
     private var wakeLock: PowerManager.WakeLock? = null
     private var recordingStartTime = 0L
     private val recordingTimerHandler = Handler(Looper.getMainLooper())
@@ -229,6 +234,17 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         binding.btnTimer.contentDescription = if (on) "Timer ${timerSeconds}s" else "Timer off"
     }
 
+    private fun updatePreviewButton() {
+        if (!::binding.isInitialized) return
+        showToggle(binding.btnPreview, previewMode, R.drawable.bg_btn_preview)
+        binding.btnPreview.contentDescription = if (previewMode) "Preview on" else "Preview off"
+    }
+
+    private fun updateFlashButton() = runOnUiThread {
+        showToggle(binding.btnFlash, flashOn, R.drawable.bg_btn_flash)
+        binding.btnFlash.contentDescription = if (flashOn) "Flash on" else "Flash off"
+    }
+
     /** Mode buttons are gray when off and their own color when on. */
     private fun showToggle(button: ImageButton, on: Boolean, onBackground: Int) {
         button.setBackgroundResource(if (on) onBackground else R.drawable.bg_btn_off)
@@ -247,13 +263,16 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         }
     }
 
-    /** Burst is ignored in video mode, where the shutter starts or stops recording. */
+    /** Burst and preview are ignored in video mode, where the shutter starts or stops recording. */
     private fun fireShutter() {
-        if (burstMode && !isVideoMode) {
-            isBursting = true
-            sendCommand("burst_capture")
-        } else {
-            sendCommand("capture")
+        when {
+            isVideoMode -> sendCommand("capture")
+            burstMode -> {
+                isBursting = true
+                sendCommand("burst_capture")
+            }
+            previewMode -> sendCommand("preview_capture")
+            else -> sendCommand("capture")
         }
     }
 
@@ -359,11 +378,14 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             Log.d(TAG, "Button bound: $label -> ${button.id}")
         }
 
-        // Preview button
+        // Preview: tap toggles it, and shutter photos get sent back to the watch while it's on
         binding.btnPreview.setOnClickListener {
             vibrate()
-            sendCommand("preview_capture")
+            previewMode = !previewMode
+            Log.d(TAG, "Preview mode: $previewMode")
+            binding.tvStatus.text = if (previewMode) "Preview on" else "Preview off"
         }
+        updatePreviewButton()
 
         // Burst: tap toggles it, and the shutter fires a burst while it's on
         binding.btnBurstTimer.setOnClickListener {
@@ -402,8 +424,9 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             true
         }
 
-        // Flash toggle on/off
+        // Flash toggle on/off, lit from what the phone reports back
         bindButton(binding.btnFlash, "toggle_flash", "Flash")
+        updateFlashButton()
 
         // Flip / switch camera
         bindButton(binding.btnSwitch, "switch_camera", "Switch")
@@ -580,7 +603,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private fun formatCommand(command: String): String {
         return when {
             command == "open_camera" -> "Opening..."
-            command == "capture" -> "Capture"
+            command == "capture" || command == "preview_capture" -> "Capture"
+            command == "burst_capture" -> "Burst"
             command == "toggle_flash" -> "Flash..."
             command == "switch_camera" -> "Switching..."
             command == "open_video" -> "Video..."
@@ -598,6 +622,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             when (status) {
                 "video_camera_opened", "recording_started" -> isVideoMode = true
                 "camera_opened", "photo_mode" -> isVideoMode = false
+                "flash_on" -> flashOn = true
+                "flash_off" -> flashOn = false
             }
 
             // Handle recording state
