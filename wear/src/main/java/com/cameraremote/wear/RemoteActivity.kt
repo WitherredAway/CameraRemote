@@ -123,6 +123,9 @@ private val SHUTTER_KEYCODES = setOf(
     private var captureCount = 0
     private var lastPreviewUri: String? = null
     private var isRecording = false
+        set(value) { field = value; updateShutterIcon() }
+    private var isVideoMode = false
+        set(value) { field = value; updateShutterIcon() }
     private var isBursting = false
         set(value) { field = value; updateBurstButton() }
     private var isBurstCountdown = false
@@ -204,6 +207,17 @@ private val SHUTTER_KEYCODES = setOf(
 
         setupButtons()
         Log.d(TAG, "onCreate completed")
+    }
+
+    /** Shutter shows a red dot in video mode and a red square while recording. */
+    private fun updateShutterIcon() = runOnUiThread {
+        binding.btnCapture.setImageResource(
+            when {
+                isRecording -> R.drawable.ic_shutter_stop
+                isVideoMode -> R.drawable.ic_shutter_record
+                else -> 0
+            }
+        )
     }
 
     private fun cancelBurst() {
@@ -586,6 +600,10 @@ private val SHUTTER_KEYCODES = setOf(
             val status = String(messageEvent.data)
             Log.d(TAG, "Status received from phone: $status")
             if (status == "captured") captureCount++
+            when (status) {
+                "video_camera_opened", "recording_started" -> isVideoMode = true
+                "camera_opened", "photo_mode" -> isVideoMode = false
+            }
 
             // Handle recording state
             if (status == "recording_started") {
