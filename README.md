@@ -26,7 +26,7 @@ Perfect for group photos, tripod shots, vlogging, or any time your phone is out 
 ### Camera Controls
 - **Open Camera** — launch your default camera app from the watch
 - **Take Photo** — tap the shutter button in any camera app, opening the camera first if needed
-- **Timer** — tap the timer button to cycle off / 3 / 5 / 10s; the shutter counts down first and turns red with a × to cancel
+- **Timer** — tap the timer button to cycle off / 3 / 5 / 10s; the shutter counts down first and turns red with a × to cancel. The watch beeps each second at alarm volume (Beep on Countdown in phone settings)
 - **Video Mode** — switch to video and start/stop recording with recording timer display
 - **Toggle Flash** — cycle through flash modes with smart submenu detection; the button lights up when flash is on
 - **Switch Camera** — toggle between front and rear cameras
