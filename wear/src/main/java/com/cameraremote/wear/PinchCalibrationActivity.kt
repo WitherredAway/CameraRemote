@@ -4,8 +4,10 @@ import android.os.Bundle
 import android.os.CountDownTimer
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.util.Log
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
@@ -22,6 +24,8 @@ class PinchCalibrationActivity : AppCompatActivity() {
         const val MOVEMENT_MS = 10_000L
         const val TICK_MS = 1000L
         const val TEST_BUZZ_MS = 40L
+        // Touching the screen or turning the bezel jolts the watch, so recording skips that long after
+        const val INPUT_SUPPRESS_MS = 400L
         const val KEY_PINCH_SENSITIVITY = "pinch_sensitivity"
         const val WATCH_PREFS = "watch_settings"
     }
@@ -42,6 +46,7 @@ class PinchCalibrationActivity : AppCompatActivity() {
     private val burst = mutableListOf<PinchPeak>()
     private val movement = mutableListOf<PinchPeak>()
     private var result: PinchCalibration.Result? = null
+    private var inputQuietUntil = 0L
 
     private val endBurst = Runnable { closeBurst() }
 
@@ -58,6 +63,24 @@ class PinchCalibrationActivity : AppCompatActivity() {
         findViewById<ScrollView>(R.id.calibrationScrollView).requestFocus()
         showPinchIntro()
     }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        onUserInput()
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        onUserInput()
+        return super.dispatchGenericMotionEvent(ev)
+    }
+
+    private fun onUserInput() {
+        inputQuietUntil = SystemClock.elapsedRealtime() + INPUT_SUPPRESS_MS
+        detector?.suppress(INPUT_SUPPRESS_MS)
+    }
+
+    /** Drops peaks caused by touching the screen or turning the bezel. */
+    private fun fromInput(peak: PinchPeak) = peak.timeMs < inputQuietUntil
 
     override fun onStop() {
         super.onStop()
@@ -112,7 +135,7 @@ class PinchCalibrationActivity : AppCompatActivity() {
         showProgress("0 / ${PinchCalibration.PINCHES_NEEDED}")
         val picker = PeakPicker(PinchCalibration.RECORD_FLOOR)
         startSensor { time, score, rotation ->
-            val peak = picker.feed(time, score, rotation) ?: return@startSensor
+            val peak = picker.feed(time, score, rotation)?.takeUnless(::fromInput) ?: return@startSensor
             handler.post { onPinchPeak(peak) }
         }
         handler.postDelayed(::pinchTimedOut, PINCH_TIMEOUT_MS)
@@ -164,7 +187,7 @@ class PinchCalibrationActivity : AppCompatActivity() {
         show("Step 2 of 3", "Keep moving", "Don't pinch.", null, secondary = "Cancel", onSecondary = ::finish)
         val picker = PeakPicker(PinchCalibration.RECORD_FLOOR)
         startSensor { time, score, rotation ->
-            val peak = picker.feed(time, score, rotation) ?: return@startSensor
+            val peak = picker.feed(time, score, rotation)?.takeUnless(::fromInput) ?: return@startSensor
             handler.post { movement.add(peak) }
         }
         timer = object : CountDownTimer(MOVEMENT_MS, TICK_MS) {
@@ -174,7 +197,7 @@ class PinchCalibrationActivity : AppCompatActivity() {
 
             override fun onFinish() {
                 stopAll()
-                picker.flush()?.let { movement.add(it) }
+                picker.flush()?.takeUnless(::fromInput)?.let { movement.add(it) }
                 finishCalibration()
             }
         }.start()

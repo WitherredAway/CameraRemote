@@ -767,6 +767,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_SCROLL &&
             event.isFromSource(InputDeviceCompat.SOURCE_ROTARY_ENCODER)) {
+            pinchDetector?.suppress(PINCH_SUPPRESS_MS)
             val delta = -event.getAxisValue(MotionEventCompat.AXIS_SCROLL)
 
             // Queue rotation ticks — they arrive ~10ms apart from bezel
