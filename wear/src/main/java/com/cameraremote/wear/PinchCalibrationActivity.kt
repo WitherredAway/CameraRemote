@@ -36,6 +36,8 @@ class PinchCalibrationActivity : AppCompatActivity() {
     private lateinit var tvInstructions: TextView
     private lateinit var btnPrimary: Button
     private lateinit var btnSecondary: Button
+    private lateinit var feedbackGroup: View
+    private lateinit var btnMissed: Button
 
     private val handler = Handler(Looper.getMainLooper())
     private var sensor: PinchSensor? = null
@@ -47,6 +49,12 @@ class PinchCalibrationActivity : AppCompatActivity() {
     private val movement = mutableListOf<PinchPeak>()
     private var result: PinchCalibration.Result? = null
     private var inputQuietUntil = 0L
+
+    // Try it answers, logged so false and missed pinches can tune the defaults
+    private var unanswered: PinchCalibration.DoublePinch? = null
+    private val falsePositives = mutableListOf<PinchCalibration.DoublePinch>()
+    private var yesCount = 0
+    private var missedCount = 0
 
     private val endBurst = Runnable { closeBurst() }
 
@@ -60,6 +68,11 @@ class PinchCalibrationActivity : AppCompatActivity() {
         tvInstructions = findViewById(R.id.tvInstructions)
         btnPrimary = findViewById(R.id.btnPrimary)
         btnSecondary = findViewById(R.id.btnSecondary)
+        feedbackGroup = findViewById(R.id.feedbackGroup)
+        btnMissed = findViewById(R.id.btnMissed)
+        findViewById<Button>(R.id.btnYes).setOnClickListener { answer(true) }
+        findViewById<Button>(R.id.btnNo).setOnClickListener { answer(false) }
+        btnMissed.setOnClickListener { onMissed() }
         findViewById<ScrollView>(R.id.calibrationScrollView).requestFocus()
         showPinchIntro()
     }
@@ -99,6 +112,8 @@ class PinchCalibrationActivity : AppCompatActivity() {
         tvTitle.text = title
         tvInstructions.text = instructions
         tvProgress.visibility = View.GONE
+        feedbackGroup.visibility = View.GONE
+        btnMissed.visibility = View.GONE
         btnPrimary.visibility = if (primary == null) View.GONE else View.VISIBLE
         btnPrimary.text = primary
         btnPrimary.setOnClickListener { onPrimary() }
@@ -217,30 +232,78 @@ class PinchCalibrationActivity : AppCompatActivity() {
         } else ""
         show(
             "Step 3 of 3", "Try it",
-            verdict + "Double pinch a few times. The count goes up each time it's detected.\n\n" +
-                "Happy with it? Tap Save. Not catching pinches or firing on its own? Tap Redo.",
+            verdict + "Double pinch a few times, and move around like normal. Each time it buzzes, answer whether you really pinched. " +
+                "Pinched and it didn't buzz? Tap Missed one. Each answer tunes it.\n\n" +
+                "Happy with it? Tap Save. Still way off? Tap Redo.",
             "Save", ::save, "Redo", ::showPinchIntro
         )
         showProgress("0")
+        btnMissed.visibility = View.VISIBLE
+        unanswered = null
+        falsePositives.clear()
+        yesCount = 0
+        missedCount = 0
         startTest(calibrated.profile)
     }
 
+    private var detected = 0
+
     private fun startTest(profile: PinchProfile) {
-        var detected = 0
-        val sensitivity = getSharedPreferences(WATCH_PREFS, MODE_PRIVATE).getInt(KEY_PINCH_SENSITIVITY, 0)
-        detector = DoublePinchDetector(this, profile, sensitivity) { _, _ ->
-            handler.post {
-                detected++
-                showProgress(detected.toString())
-                buzz()
-            }
+        detector?.stop()
+        detected = 0
+        detector = DoublePinchDetector(this, profile, sensitivity()) { first, second ->
+            handler.post { onTestPinch(PinchCalibration.DoublePinch(first, second)) }
         }.also { it.start() }
+    }
+
+    private fun sensitivity() = getSharedPreferences(WATCH_PREFS, MODE_PRIVATE).getInt(KEY_PINCH_SENSITIVITY, 0)
+
+    private fun onTestPinch(pinch: PinchCalibration.DoublePinch) {
+        unanswered?.let { Log.d(TAG, "try it: unanswered ${it.describe()}") }
+        unanswered = pinch
+        detected++
+        showProgress(detected.toString())
+        feedbackGroup.visibility = View.VISIBLE
+        buzz()
+    }
+
+    private fun answer(wasPinch: Boolean) {
+        val pinch = unanswered ?: return
+        unanswered = null
+        feedbackGroup.visibility = View.GONE
+        val calibrated = result ?: return
+        if (wasPinch) {
+            yesCount++
+            Log.d(TAG, "try it: yes ${pinch.describe()}")
+            return
+        }
+        falsePositives.add(pinch)
+        val factor = PinchProfile.sensitivityFactor(sensitivity())
+        retune("no ${pinch.describe()}", PinchCalibration.afterFalsePositive(calibrated.profile, pinch, calibrated.typicalPinch, factor))
+    }
+
+    private fun onMissed() {
+        val calibrated = result ?: return
+        missedCount++
+        val recent = detector?.recentPeaks().orEmpty()
+        Log.d(TAG, "try it: missed, recent peaks: ${recent.joinToString { "[${it.describe()} @${it.timeMs}]" }.ifEmpty { "none" }}")
+        val strongestFalse = falsePositives.maxOfOrNull { it.weaker } ?: 0f
+        val factor = PinchProfile.sensitivityFactor(sensitivity())
+        retune("missed", PinchCalibration.afterMissed(calibrated.profile, strongestFalse, factor))
+    }
+
+    private fun retune(reason: String, profile: PinchProfile) {
+        val calibrated = result ?: return
+        Log.d(TAG, "try it: $reason -> ${profile.describe()} (was ${calibrated.profile.describe()})")
+        result = calibrated.copy(profile = profile)
+        startTest(profile)
+        showProgress(detected.toString())
     }
 
     private fun save() {
         val profile = result?.profile ?: return
         PinchProfile.save(this, profile)
-        Log.d(TAG, "saved: ${profile.describe()}")
+        Log.d(TAG, "saved: ${profile.describe()} tryIt: detected=$detected yes=$yesCount no=${falsePositives.size} missed=$missedCount")
         finish()
     }
 

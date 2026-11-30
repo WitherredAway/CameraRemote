@@ -222,6 +222,10 @@ class DoublePinchDetector(
     }
     private val sensor = PinchSensor(context, ::onSample)
     private var ignoreUntil = 0L
+    private val recent = ArrayDeque<PinchPeak>()
+
+    /** Peaks from the last few seconds, for logging what a missed pinch looked like. */
+    fun recentPeaks(): List<PinchPeak> = synchronized(recent) { recent.toList() }
 
     fun start() {
         val ok = sensor.start()
@@ -239,12 +243,21 @@ class DoublePinchDetector(
     private fun onSample(timeMs: Long, score: Float, rotation: Float) {
         val peak = picker.feed(timeMs, score, rotation)
         if (timeMs < ignoreUntil) return
-        if (peak != null) rule.feed(peak) else rule.tick(timeMs)
+        if (peak == null) {
+            rule.tick(timeMs)
+            return
+        }
+        synchronized(recent) {
+            recent.addLast(peak)
+            while (timeMs - recent.first().timeMs > RECENT_MS) recent.removeFirst()
+        }
+        rule.feed(peak)
     }
 
     private companion object {
         const val TAG = "PinchDetector"
         const val NEAR_MISS_FRACTION = 0.6f
         const val LOCKOUT_MS = 600L
+        const val RECENT_MS = 3000L
     }
 }
