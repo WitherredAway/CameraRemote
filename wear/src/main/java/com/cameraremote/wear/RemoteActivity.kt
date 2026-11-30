@@ -69,6 +69,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
         // Our own buzzes and screen taps jolt the watch too, so pinch detection skips them
         private const val PINCH_SUPPRESS_MS = 300L
+        // Logged buzz shakes faded within ~180ms of the buzz starting
+        private const val FEEDBACK_TAIL_MS = 200L
         private const val BUTTON_NAME_MS = 1500L
         private const val PAUSE = "Pause"
         private const val RESUME = "Resume"
@@ -1016,12 +1018,12 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     /** The speaker shakes the watch too, so pinch detection skips the beep like a buzz. */
     private fun beep(ms: Int) {
         if (!beepOnCountdown) return
-        pinchDetector?.blank(ms + PINCH_SUPPRESS_MS, "beep")
+        pinchDetector?.blank(ms + FEEDBACK_TAIL_MS, "beep")
         toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, ms)
     }
 
     private fun vibrate() {
-        pinchDetector?.blank(hapticDurationMs + PINCH_SUPPRESS_MS, "buzz")
+        pinchDetector?.blank(hapticDurationMs + FEEDBACK_TAIL_MS, "buzz")
         try {
             vibrator?.vibrate(VibrationEffect.createOneShot(hapticDurationMs, VibrationEffect.DEFAULT_AMPLITUDE))
         } catch (e: Exception) {
