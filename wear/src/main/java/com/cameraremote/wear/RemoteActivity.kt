@@ -296,7 +296,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         if (!::binding.isInitialized) return
         // In video the preview slot is a mini shutter for stills mid-recording
         if (isVideoMode) {
-            showWhileRecording(binding.btnPreview, R.drawable.bg_btn_shutter, R.drawable.bg_btn_disabled, null, null, VIDEO_SNAP)
+            showWhileRecording(binding.btnPreview, R.drawable.bg_btn_shutter, R.drawable.bg_btn_shutter_disabled, null, null, VIDEO_SNAP)
             return
         }
         binding.btnPreview.setImageResource(R.drawable.ic_preview)
