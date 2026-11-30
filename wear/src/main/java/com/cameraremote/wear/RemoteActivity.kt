@@ -16,6 +16,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.ImageButton
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.InputDeviceCompat
 import androidx.core.view.MotionEventCompat
@@ -70,6 +71,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
         // Message/Data paths
         private const val PATH_COMMAND = "/camera_remote"
+        private const val CANCEL_BADGE = "\u00D7"
         private const val PATH_STATUS = "/camera_remote/status"
         private const val PATH_SETTINGS = "/camera_remote/settings"
         private const val PATH_PREVIEW = "/camera_remote/preview"
@@ -97,10 +99,11 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private var timerSeconds = DEFAULT_TIMER_SECONDS
         set(value) {
             field = value
-            if (::binding.isInitialized) binding.timerBadge.text = value.toString()
+            updateTimerButton()
         }
     private var countdownTimer: CountDownTimer? = null
     private var isCountdownActive = false
+        set(value) { field = value; updateTimerButton() }
     private var hapticDurationMs = DEFAULT_HAPTIC_DURATION_MS.toLong()
     private var vibrateOnCountdown = true
     private var pinchShutterEnabled = false
@@ -119,7 +122,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private var isBursting = false
         set(value) { field = value; updateBurstButton() }
     private var isBurstCountdown = false
-        set(value) { field = value; updateBurstButton() }
+        set(value) { field = value; updateBurstButton(); updateTimerButton() }
     private var wakeLock: PowerManager.WakeLock? = null
     private var recordingStartTime = 0L
     private val recordingTimerHandler = Handler(Looper.getMainLooper())
@@ -209,12 +212,26 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         sendCommand("cancel_burst")
     }
 
-    /** Burst button turns red with a cross badge while its countdown or a burst can be cancelled. */
-    private fun updateBurstButton() {
-        val active = isBursting || isBurstCountdown
-        binding.btnBurstTimer.setBackgroundResource(if (active) R.drawable.bg_btn_cancel else R.drawable.bg_btn_burst)
-        binding.burstBadge.visibility = if (active) View.VISIBLE else View.GONE
-        binding.btnBurstTimer.contentDescription = if (active) "Cancel burst" else "Burst Timer"
+    private fun updateBurstButton() = showCancellable(
+        binding.btnBurstTimer, binding.burstBadge, isBursting || isBurstCountdown,
+        R.drawable.bg_btn_burst, null, "Burst Timer", "Cancel burst"
+    )
+
+    private fun updateTimerButton() {
+        if (!::binding.isInitialized) return
+        showCancellable(
+            binding.btnTimer, binding.timerBadge, isCountdownActive && !isBurstCountdown,
+            R.drawable.bg_btn_timer, timerSeconds.toString(), "Timer", "Cancel timer"
+        )
+    }
+
+    /** A button turns red with a cross badge while what it started can be cancelled. */
+    private fun showCancellable(button: ImageButton, badge: TextView, active: Boolean, idleBackground: Int,
+                                idleBadge: String?, idleLabel: String, cancelLabel: String) {
+        button.setBackgroundResource(if (active) R.drawable.bg_btn_cancel else idleBackground)
+        badge.text = if (active) CANCEL_BADGE else idleBadge.orEmpty()
+        badge.visibility = if (active || idleBadge != null) View.VISIBLE else View.GONE
+        button.contentDescription = if (active) cancelLabel else idleLabel
     }
 
     private fun triggerShutter() {
