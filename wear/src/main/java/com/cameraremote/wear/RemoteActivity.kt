@@ -63,6 +63,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private const val KEY_HAPTIC_DURATION = "haptic_duration_ms"
         private const val KEY_TIMER_SECONDS = "default_timer_seconds"
         private const val KEY_VIBRATE_COUNTDOWN = "vibrate_on_countdown"
+        private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
 
         // Message/Data paths
         private const val PATH_COMMAND = "/camera_remote"
@@ -114,6 +115,7 @@ private val SHUTTER_KEYCODES = setOf(
     private var isCountdownActive = false
     private var hapticDurationMs = DEFAULT_HAPTIC_DURATION_MS.toLong()
     private var vibrateOnCountdown = true
+    private var pinchShutterEnabled = true
     private var captureCount = 0
     private var lastPreviewUri: String? = null
     private var isRecording = false
@@ -218,7 +220,7 @@ private val SHUTTER_KEYCODES = setOf(
         val focused = currentFocus
         val focusOnOtherControl = focused != null && focused != binding.btnCapture && focused.isClickable
         val selectKeyForFocused = focusOnOtherControl && event.keyCode in FOCUS_SELECT_KEYCODES
-        if (event.keyCode in SHUTTER_KEYCODES && !selectKeyForFocused) {
+        if (pinchShutterEnabled && event.keyCode in SHUTTER_KEYCODES && !selectKeyForFocused) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 Log.d(INPUT_TAG, "${KeyEvent.keyCodeToString(event.keyCode)} -> shutter")
                 triggerShutter()
@@ -234,6 +236,7 @@ private val SHUTTER_KEYCODES = setOf(
         hapticDurationMs = prefs.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
         timerSeconds = prefs.getInt(KEY_TIMER_SECONDS, DEFAULT_TIMER_SECONDS)
         vibrateOnCountdown = prefs.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
+        pinchShutterEnabled = prefs.getBoolean(KEY_PINCH_SHUTTER, true)
 
         // Then try to load latest from DataClient
         try {
@@ -255,8 +258,9 @@ private val SHUTTER_KEYCODES = setOf(
         hapticDurationMs = dataMap.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
         timerSeconds = dataMap.getInt(KEY_TIMER_SECONDS, DEFAULT_TIMER_SECONDS)
         vibrateOnCountdown = dataMap.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
+        pinchShutterEnabled = dataMap.getBoolean(KEY_PINCH_SHUTTER, true)
         saveSettingsLocally()
-        Log.d(TAG, "$source: haptic=${hapticDurationMs}ms, timer=${timerSeconds}s, vibrateCountdown=$vibrateOnCountdown")
+        Log.d(TAG, "$source: haptic=${hapticDurationMs}ms, timer=${timerSeconds}s, vibrateCountdown=$vibrateOnCountdown, pinchShutter=$pinchShutterEnabled")
     }
 
     private fun saveSettingsLocally() {
@@ -264,6 +268,7 @@ private val SHUTTER_KEYCODES = setOf(
             .putInt(KEY_HAPTIC_DURATION, hapticDurationMs.toInt())
             .putInt(KEY_TIMER_SECONDS, timerSeconds)
             .putBoolean(KEY_VIBRATE_COUNTDOWN, vibrateOnCountdown)
+            .putBoolean(KEY_PINCH_SHUTTER, pinchShutterEnabled)
             .apply()
     }
 

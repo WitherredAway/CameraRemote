@@ -21,6 +21,7 @@ class SettingsManager(context: Context) {
         private const val KEY_HAPTIC_DURATION = "haptic_duration_ms"
         private const val KEY_DEFAULT_TIMER_SECONDS = "default_timer_seconds"
         private const val KEY_VIBRATE_ON_COUNTDOWN = "vibrate_on_countdown"
+        private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
 
         // Default values
         private const val DEFAULT_CAMERA_LAUNCH_DELAY_MS = 1500
@@ -113,5 +114,13 @@ class SettingsManager(context: Context) {
 
     fun setVibrateOnCountdownEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_VIBRATE_ON_COUNTDOWN, enabled).apply()
+    }
+
+    // --- Pinch to Capture ---
+
+    fun isPinchShutterEnabled(): Boolean = prefs.getBoolean(KEY_PINCH_SHUTTER, true)
+
+    fun setPinchShutterEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PINCH_SHUTTER, enabled).apply()
     }
 }
