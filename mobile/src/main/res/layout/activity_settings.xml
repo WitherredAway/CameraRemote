@@ -166,6 +166,26 @@
         <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/vibrateCountdownSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content" />
     </LinearLayout>
 
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="14dp" android:background="?colorOutlineVariant" android:alpha="0.3" />
+
+    <!-- Double Pinch to Capture -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Double Pinch to Capture" android:textSize="15sp" android:textColor="?colorOnSurface" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="Double pinch with your watch hand to fire the shutter while the remote is open. Calibrate from ? on the watch if it misses or misfires" android:textSize="12sp" android:textColor="?colorOutline" />
+        </LinearLayout>
+        <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/pinchShutterSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    </LinearLayout>
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="14dp" android:background="?colorOutlineVariant" android:alpha="0.3" />
+
+    <!-- Pinch Sensitivity -->
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Pinch Sensitivity" android:textSize="15sp" android:textColor="?colorOnSurface" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="-2 to 2. Higher catches softer pinches but may misfire more" android:textSize="12sp" android:textColor="?colorOutline" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal" android:gravity="center_vertical">
+        <EditText android:id="@+id/pinchSensitivityInput" android:layout_width="80dp" android:layout_height="wrap_content" android:inputType="numberSigned" android:textSize="16sp" android:textColor="?colorOnSurface" android:gravity="center" android:padding="10dp" android:background="@drawable/edit_text_bg" />
+    </LinearLayout>
+
 </LinearLayout>
 
 </LinearLayout>

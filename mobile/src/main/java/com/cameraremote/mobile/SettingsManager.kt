@@ -21,6 +21,8 @@ class SettingsManager(context: Context) {
         private const val KEY_HAPTIC_DURATION = "haptic_duration_ms"
         private const val KEY_DEFAULT_TIMER_SECONDS = "default_timer_seconds"
         private const val KEY_VIBRATE_ON_COUNTDOWN = "vibrate_on_countdown"
+        private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
+        private const val KEY_PINCH_SENSITIVITY = "pinch_sensitivity"
 
         // Default values
         private const val DEFAULT_CAMERA_LAUNCH_DELAY_MS = 1500
@@ -46,7 +48,9 @@ class SettingsManager(context: Context) {
         KEY_FLASH_SUBMENU_DELAY to getFlashSubmenuDelayMs(),
         KEY_HAPTIC_DURATION to getHapticDurationMs(),
         KEY_DEFAULT_TIMER_SECONDS to getDefaultTimerSeconds(),
-        KEY_VIBRATE_ON_COUNTDOWN to isVibrateOnCountdownEnabled()
+        KEY_VIBRATE_ON_COUNTDOWN to isVibrateOnCountdownEnabled(),
+        KEY_PINCH_SHUTTER to isPinchShutterEnabled(),
+        KEY_PINCH_SENSITIVITY to getPinchSensitivity()
     )
 
     // --- Auto-Open Camera ---
@@ -127,5 +131,19 @@ class SettingsManager(context: Context) {
 
     fun setVibrateOnCountdownEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_VIBRATE_ON_COUNTDOWN, enabled).apply()
+    }
+
+    // --- Double Pinch to Capture ---
+
+    fun isPinchShutterEnabled(): Boolean = prefs.getBoolean(KEY_PINCH_SHUTTER, false)
+
+    fun setPinchShutterEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PINCH_SHUTTER, enabled).apply()
+    }
+
+    fun getPinchSensitivity(): Int = prefs.getInt(KEY_PINCH_SENSITIVITY, 0)
+
+    fun setPinchSensitivity(sensitivity: Int) {
+        prefs.edit().putInt(KEY_PINCH_SENSITIVITY, sensitivity).apply()
     }
 }
