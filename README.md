@@ -1,6 +1,6 @@
 # Camera Remote
 
-**Control your phone's camera from your WearOS watch** — open camera, snap photos, record video, toggle flash, switch lens, zoom with bezel, burst capture, photo preview, and more. Works with any camera app.
+**Control your phone's camera from your Wear OS watch, or just double pinch your watch hand to take the shot.** Photos, video, timer, burst, flash, flip, bezel zoom and photo preview. Works with any camera app.
 
 Made with help from [Devin AI](https://devin.ai).
 
@@ -13,9 +13,32 @@ Made with help from [Devin AI](https://devin.ai).
 
 ---
 
+## Double pinch to shoot
+
+Tap your thumb and index finger together twice on your watch hand, and the phone takes the shot. No reaching for the screen, no phone in reach.
+
+1. Turn it on with the hand button on the remote (green when on, stays on)
+2. Double pinch, and it presses the shutter like a tap would, timer and all
+3. Optional: calibrate it to your wrist from the watch's help (?) page
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/remote-photo.png" width="220" alt="Remote in photo mode"/></td>
+    <td align="center"><img src="docs/images/remote-countdown.png" width="220" alt="Remote counting down"/></td>
+    <td align="center"><img src="docs/images/remote-recording.png" width="220" alt="Remote while recording"/></td>
+  </tr>
+  <tr>
+    <td align="center">Ready, pinch on</td>
+    <td align="center">Countdown, tap × to cancel</td>
+    <td align="center">Recording, mini shutter for stills</td>
+  </tr>
+</table>
+
+---
+
 ## Why?
 
-Most camera remote apps implement their own camera — meaning you lose all the features, processing, and quality of your phone's default camera app. CameraRemote takes a completely different approach: it controls **your existing camera app** via AccessibilityService, so you get the full native camera experience controlled from your wrist.
+Most camera remote apps implement their own camera, so you lose the features, processing and quality of your phone's camera app. CameraRemote controls **your existing camera app** via an AccessibilityService, so you get the full native camera from your wrist.
 
 Perfect for group photos, tripod shots, vlogging, or any time your phone is out of reach.
 
@@ -23,52 +46,33 @@ Perfect for group photos, tripod shots, vlogging, or any time your phone is out 
 
 ## Features
 
-### Camera Controls
-- **Open Camera** — launch your default camera app from the watch
-- **Take Photo** — tap the shutter button in any camera app, opening the camera first if needed
-- **Timer** — tap the timer button to cycle off / 3 / 5 / 10s; the shutter counts down first and turns red with a × to cancel. The watch beeps each second at alarm volume (Beep on Countdown in phone settings)
-- **Video Mode** — switch to video and start/stop recording with recording timer display
-- **Toggle Flash** — cycle through flash modes with smart submenu detection; the button lights up when flash is on
-- **Switch Camera** — toggle between front and rear cameras
-- **Bezel Zoom** — rotate the watch bezel to zoom in/out with speed-proportional acceleration
-- **Back Button Shutter** — the watch back button takes a photo
-- **Double Pinch Shutter** — double pinch with your watch hand to press the shutter (toggle it with the hand button on the remote, optional per-wrist calibration from the watch's help page)
-- **Burst Capture** — toggle burst on and the shutter takes rapid photos with click-confirmed sequencing (each shot waits for shutter confirmation before the next); combine with the timer for a delayed burst
-- **Photo Preview** — toggle preview on to see each shutter photo on the watch with save/delete options
-- **Video Snap** — in video mode the preview button becomes a mini shutter: tap it while recording to grab a still without stopping
-- **Gallery Shortcut** — long-press the camera button to open your gallery
+### Hands-free
+- **Double pinch** — press the shutter with a double pinch, with per-wrist calibration
+- **Back button** — the watch back button is a shutter too
+- **Timer** — off / 3 / 5 / 10s, with a loud beep each second at alarm volume (Beep on Countdown in phone settings)
 
-### Watch App
-- **Circular button layout** — aesthetic pastel-colored circle buttons arranged around a central shutter, optimized for round watch screens
-- **Material You** — dynamic colors from your device theme applied to the background
-- **Wear Tile** — quick-access tile with 6 camera controls (snap, camera, video, flash, flip, 3s timer) right from your watch face
-- **Haptic feedback** — configurable vibration on every button press
-- **Real-time status** — live feedback from the phone (e.g. "Photo saved", "● REC 01:23", "Flash: Auto")
-- **Recording timer** — live elapsed time display while recording video
-- **Photo count** — tracks how many photos you've taken in the current session
-- **Bezel scrolling** — native rotary input support
+### Shooting
+- **Any camera app** — finds buttons by their labels, not screen coordinates
+- **Opens the camera** — any shutter press opens the camera first if it isn't up
+- **Burst** — toggle it on and the shutter fires a burst
+- **Preview** — toggle it on to see each photo on the watch, then save or delete it
+- **Flash, flip, bezel zoom** — the flash button lights up when flash is on
+- **Gallery** — hold the camera button
 
-### Phone App
-- **Configurable settings** — adjust burst count, haptic strength, pinch sensitivity and more from the phone
-- **Settings sync** — settings automatically sync to the watch via Wearable Data Layer
-- **Auto-update** — check for and install updates from GitHub releases
-- **Accessibility service monitor** — notification when the service stops, with quick re-enable link
-- **Heartbeat connection check** — 30-second interval connection monitoring with auto-reconnect
-- **Camera detection** — automatically notifies watch when camera app opens or closes
-- **Discord link** — quick link to the [Discord server](https://discord.gg/gK6wQywwzb)
-- **Troubleshooting** — not working? Export Debug Logs and post the file in the Discord, saying which button, what you expected and what happened
-- **Ko-fi link** — support the developer on [Ko-fi](https://ko-fi.com/wthrr)
-- **GitHub link** — quick link to the project repo with version info
+### Video
+- **Record** — start and stop from the shutter, with a live rec timer
+- **Follows the phone** — switch modes or start recording on the phone, and the watch keeps up
+- **Video snap** — the preview slot becomes a mini shutter for stills while recording
 
-### Smart Camera Control
-- **Works with any camera app** — not hardcoded to any specific camera (Samsung, Google, Pixel, etc.)
-- **Accessibility-based detection** — finds camera buttons by content description, not screen coordinates
-- **Shutter priority** — tries photo shutter first in photo mode, but stops recording first if video is active
-- **Flash submenu handling** — automatically detects and navigates flash option submenus with retry logic
-- **Camera-not-open gating** — commands are only sent when the camera app is actually in the foreground
-- **Video mode fallback** — if the camera app ignores the video intent and opens in photo mode, the "Video" mode tab is tapped automatically
-- **Camera UI dumps in debug logs** — every button/label (description, text, view id, bounds) on the camera screen is captured around each command and included in Export Debug Logs, to help support new camera app versions
-- **Photo mode enforcement** — shutter button opens camera in photo mode, not video
+### Watch
+- **Round layout** — pastel buttons around a big shutter, made for round screens
+- **Hold to see names** — hold any button to see what it is
+- **Wear Tile** — snap, camera, video, flash, flip and a 3s timer from your watch face
+
+### Phone
+- **Settings** — burst count, haptics, countdown beep and pinch sensitivity, synced to the watch
+- **Updates** — check for and install new versions from GitHub releases
+- **Debug logs** — not working? Export Debug Logs and post the file in the [Discord](https://discord.gg/gK6wQywwzb), saying which button, what you expected and what happened
 
 ---
 
@@ -96,11 +100,13 @@ If Google Play prevents you from installing the phone APK, please use [Install W
 2. Tap **Open Camera** on the watch to launch your phone's camera
 3. Use the watch buttons to control the camera — snap photos, record video, toggle flash, etc.
 4. Rotate the bezel to zoom in/out
-5. After taking a photo, tap the preview button to view it on the watch
+5. Turn on preview to see each photo on the watch
 
 ---
 
-## How It Works
+## Details
+
+### How It Works
 
 1. **Watch sends command** — user taps a button, watch sends command via `MessageClient` (Wearable Data Layer API)
 2. **Phone receives command** — `WearMessageListenerService` routes the command to `CameraControlService`
@@ -111,7 +117,7 @@ If Google Play prevents you from installing the phone APK, please use [Install W
 
 ---
 
-## Notes
+### Notes
 
 - Both devices must be connected via Bluetooth for real-time control
 - The phone and watch apps share the same application ID (`com.cameraremote.mobile`) for Wearable API pairing
@@ -122,33 +128,33 @@ If Google Play prevents you from installing the phone APK, please use [Install W
 
 ---
 
-## Architecture
+### Architecture
 
 This is a multi-module Android project:
 
-### `mobile/` — Phone Companion App
+#### `mobile/` — Phone Companion App
 - **`CameraControlService`** — AccessibilityService that finds and clicks camera UI elements (shutter, flash, switch, record) by content description
 - **`WearMessageListenerService`** — receives commands from the watch via Wearable Data Layer and routes them to the accessibility service
 - **`MainActivity`** — dashboard showing connection status, accessibility service state, settings, and links
-- **`SettingsActivity`** — configurable settings (timer duration, haptic strength) synced to watch via DataClient
+- **`SettingsActivity`** — configurable settings (burst count, haptics, countdown beep, pinch sensitivity) synced to watch via DataClient
 - **`SettingsManager`** — manages settings with SharedPreferences and Wearable DataClient sync
 - **`DeletePhotoActivity`** — handles photo deletion with Android 11+ `MediaStore.createDeleteRequest()` confirmation
 
-### `wear/` — WearOS Watch App
+#### `wear/` — WearOS Watch App
 - **`RemoteActivity`** — main UI with circular button layout, bezel zoom, status display, and preview overlay
 - **`CameraRemoteTileService`** — Wear Tile with 6 quick-access camera controls
 - **`TileActionActivity`** — transparent activity that receives tile button clicks and sends commands to phone
 
 ---
 
-## Building
+### Building
 
-### Prerequisites
+#### Prerequisites
 - Android Studio (Arctic Fox or later)
 - Android SDK 34
 - Wear OS emulator or physical watch
 
-### Build
+#### Build
 1. Open the project in Android Studio
 2. Sync Gradle
 3. Build both `mobile` and `wear` modules
@@ -166,20 +172,20 @@ This is a multi-module Android project:
 
 ---
 
-## Requirements
+### Requirements
 
 - **Phone**: Android 8.0+ (API 26+)
 - **Watch**: WearOS 3.0+ (API 30+)
 - Both devices must be paired via the Wear OS app
 
-## Permissions
+### Permissions
 
-### Phone App
+#### Phone App
 - **AccessibilityService** — required to control the camera app UI (find and click buttons)
 - **POST_NOTIFICATIONS** — for service status notifications
 - **READ_EXTERNAL_STORAGE / READ_MEDIA_IMAGES** — for photo preview feature
 - No camera permissions needed — your default camera app handles those
 
-### Watch App
+#### Watch App
 - **VIBRATE** — for haptic feedback
 - No other special permissions (uses Wearable Data Layer only)
