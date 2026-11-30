@@ -22,6 +22,13 @@ class PinchCalibrationActivity : AppCompatActivity() {
         const val TAG = "PinchCalibration"
         const val PINCH_TIMEOUT_MS = 45_000L
         const val MOVEMENT_MS = 15_000L
+        private const val MOVEMENT_CHECKLIST =
+            "\u2022 Open and close your fist\n" +
+                "\u2022 Raise the watch to look at it, then lower it\n" +
+                "\u2022 Turn your wrist\n" +
+                "\u2022 Swing your arm like you're walking\n" +
+                "\u2022 Point the watch at the phone\n" +
+                "\u2022 Tap the watch case or strap, not the screen"
         const val TICK_MS = 1000L
         const val TEST_BUZZ_MS = 40L
         // Touching the screen or turning the bezel jolts the watch, so recording skips that long after
@@ -192,20 +199,14 @@ class PinchCalibrationActivity : AppCompatActivity() {
         show(
             "Step 2 of 3", "Move normally, don't pinch",
             "For ${MOVEMENT_MS / 1000} seconds, without pinching, do each of these a few times:\n" +
-                "\u2022 Open and close your fist\n" +
-                "\u2022 Raise the watch to look at it, then lower it\n" +
-                "\u2022 Turn your wrist\n" +
-                "\u2022 Swing your arm like you're walking\n" +
-                "\u2022 Point the watch at the phone\n" +
-                "\u2022 Tap the watch case or strap, not the screen\n\n" +
-                "Tap Start, then begin.",
+                MOVEMENT_CHECKLIST + "\n\nTap Start, then begin.",
             "Start", ::startMovementRecording
         )
     }
 
     private fun startMovementRecording() {
         movement.clear()
-        show("Step 2 of 3", "Keep moving", "Don't pinch.", null, secondary = "Cancel", onSecondary = ::finish)
+        show("Step 2 of 3", "Keep moving, don't pinch", MOVEMENT_CHECKLIST, null, secondary = "Cancel", onSecondary = ::finish)
         val picker = PeakPicker(PinchCalibration.RECORD_FLOOR)
         startSensor { time, score, rotation ->
             val peak = picker.feed(time, score, rotation)?.takeUnless(::fromInput) ?: return@startSensor
