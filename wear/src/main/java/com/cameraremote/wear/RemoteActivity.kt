@@ -857,6 +857,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             "flash_on" -> "Flash ON"
             "flash_off" -> "Flash OFF"
             "flash_not_found" -> "Flash N/A"
+            "flash_low_battery" -> "Low battery"
             "recording_started" -> "\u25CF REC 00:00"
             "recording_stopped" -> "Recording saved"
             "video_camera_opened" -> "Video mode"
