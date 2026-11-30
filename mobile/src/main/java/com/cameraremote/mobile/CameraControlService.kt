@@ -133,6 +133,8 @@ class CameraControlService : AccessibilityService() {
     )
     private val stopRecordingDescriptions = listOf("stop recording", "stop video")
     private val startRecordingDescriptions = listOf("start recording", "record video")
+    // Samsung's still button while recording is "Capture"
+    private val snapshotLabels = listOf("capture", "snapshot", "take snapshot")
     private val switchCameraDescriptions = listOf(
         "switch camera", "flip camera", "toggle camera", "front camera",
         "rear camera", "rotate camera", "selfie",
@@ -291,6 +293,7 @@ class CameraControlService : AccessibilityService() {
         when (command) {
             "open_camera" -> openCamera()
             "capture" -> capture()
+            "video_snap" -> requireCameraOpen { videoSnap() }
             "open_video" -> openVideoCamera()
             "switch_camera" -> requireCameraOpen { switchCamera() }
             "toggle_flash" -> requireCameraOpen { toggleFlash() }
@@ -591,6 +594,15 @@ class CameraControlService : AccessibilityService() {
         }
         Log.d(TAG, "switchToPhotoMode: no photo mode button found")
         return false
+    }
+
+    /** A still taken mid-recording. Only clicks while recording, so it can't hit the real shutter. */
+    private fun videoSnap() {
+        if (readCameraScreen() == CameraScreen.RECORDING && clickExactLabel(snapshotLabels)) {
+            sendStatusToWatch("snap_taken")
+        } else {
+            sendStatusToWatch("snap_not_found")
+        }
     }
 
     /** Burst and preview only work on photos, so in video they fall back to a plain shutter press. */
