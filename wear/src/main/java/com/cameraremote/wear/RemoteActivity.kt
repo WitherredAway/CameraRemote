@@ -3,6 +3,8 @@ package com.cameraremote.wear
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.os.Handler
@@ -59,6 +61,9 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private const val PREFS_NAME = "watch_settings"
         private const val KEY_HAPTIC_DURATION = "haptic_duration_ms"
         private const val KEY_VIBRATE_COUNTDOWN = "vibrate_on_countdown"
+        private const val KEY_BEEP_COUNTDOWN = "beep_on_countdown"
+        private const val BEEP_TICK_MS = 120
+        private const val BEEP_FIRE_MS = 600
         private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
         private const val KEY_PINCH_SENSITIVITY = "pinch_sensitivity"
 
@@ -104,6 +109,13 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         set(value) { field = value; updateShutterIcon() }
     private var hapticDurationMs = DEFAULT_HAPTIC_DURATION_MS.toLong()
     private var vibrateOnCountdown = true
+    private var beepOnCountdown = true
+    // Alarm stream at full volume so the countdown is loud, following the watch's alarm volume
+    private val toneGenerator by lazy {
+        runCatching { ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME) }
+            .onFailure { Log.w(TAG, "Beep not available", it) }
+            .getOrNull()
+    }
     private var pinchShutterEnabled = false
         set(value) { field = value; updatePinchButton() }
     private var pinchSensitivity = 0
@@ -284,6 +296,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         hapticDurationMs = prefs.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
         vibrateOnCountdown = prefs.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
+        beepOnCountdown = prefs.getBoolean(KEY_BEEP_COUNTDOWN, true)
         pinchShutterEnabled = prefs.getBoolean(KEY_PINCH_SHUTTER, false)
         pinchSensitivity = prefs.getInt(KEY_PINCH_SENSITIVITY, 0)
         updatePinchDetector()
@@ -307,12 +320,13 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private fun applySyncedSettings(dataMap: DataMap, source: String) {
         hapticDurationMs = dataMap.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
         vibrateOnCountdown = dataMap.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
+        beepOnCountdown = dataMap.getBoolean(KEY_BEEP_COUNTDOWN, true)
         val pinchChanged = pinchShutterEnabled != dataMap.getBoolean(KEY_PINCH_SHUTTER, false) ||
             pinchSensitivity != dataMap.getInt(KEY_PINCH_SENSITIVITY, 0)
         pinchShutterEnabled = dataMap.getBoolean(KEY_PINCH_SHUTTER, false)
         pinchSensitivity = dataMap.getInt(KEY_PINCH_SENSITIVITY, 0)
         saveSettingsLocally()
-        Log.d(TAG, "$source: haptic=${hapticDurationMs}ms, vibrateCountdown=$vibrateOnCountdown, " +
+        Log.d(TAG, "$source: haptic=${hapticDurationMs}ms, vibrateCountdown=$vibrateOnCountdown, beepCountdown=$beepOnCountdown, " +
             "pinch=$pinchShutterEnabled, pinchSensitivity=$pinchSensitivity")
         if (pinchChanged) updatePinchDetector()
     }
@@ -321,6 +335,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
             .putInt(KEY_HAPTIC_DURATION, hapticDurationMs.toInt())
             .putBoolean(KEY_VIBRATE_COUNTDOWN, vibrateOnCountdown)
+            .putBoolean(KEY_BEEP_COUNTDOWN, beepOnCountdown)
             .putBoolean(KEY_PINCH_SHUTTER, pinchShutterEnabled)
             .putInt(KEY_PINCH_SENSITIVITY, pinchSensitivity)
             .apply()
@@ -468,6 +483,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
                     binding.tvStatus.text = "$secondsLeft"
                 }
                 if (vibrateOnCountdown) vibrate()
+                beep(BEEP_TICK_MS)
             }
             override fun onFinish() {
                 isCountdownActive = false
@@ -475,6 +491,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
                     binding.tvStatus.text = "Capturing..."
                 }
                 vibrate()
+                beep(BEEP_FIRE_MS)
                 fireShutter()
             }
         }.start()
@@ -532,6 +549,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         heartbeatHandler.removeCallbacks(heartbeatRunnable)
         recordingTimerHandler.removeCallbacks(recordingTimerRunnable)
         countdownTimer?.cancel()
+        toneGenerator?.release()
         try {
             if (wakeLock?.isHeld == true) wakeLock?.release()
         } catch (e: Exception) {
@@ -825,6 +843,13 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             return true
         }
         return super.onGenericMotionEvent(event)
+    }
+
+    /** The speaker shakes the watch too, so pinch detection skips the beep like a buzz. */
+    private fun beep(ms: Int) {
+        if (!beepOnCountdown) return
+        pinchDetector?.blank(ms + PINCH_SUPPRESS_MS)
+        toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, ms)
     }
 
     private fun vibrate() {
