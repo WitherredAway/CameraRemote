@@ -83,6 +83,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private const val PATH_STATUS = "/camera_remote/status"
         private const val PATH_SETTINGS = "/camera_remote/settings"
         private const val PATH_PINCH = "/camera_remote/pinch"
+        private const val PATH_PRESENCE = "/camera_remote/presence"
         private const val PATH_PREVIEW = "/camera_remote/preview"
 
         // Zoom
@@ -194,6 +195,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private val heartbeatRunnable = object : Runnable {
         override fun run() {
             checkConnection()
+            sendToPhone(PATH_PRESENCE, "open")
             heartbeatHandler.postDelayed(this, HEARTBEAT_INTERVAL_MS)
         }
     }
@@ -439,15 +441,18 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         saveSettingsLocally()
         updatePinchDetector()
         binding.tvStatus.text = binding.btnPinch.contentDescription
-        val data = (if (pinchShutterEnabled) "on" else "off").toByteArray()
+        sendToPhone(PATH_PINCH, if (pinchShutterEnabled) "on" else "off")
+    }
+
+    private fun sendToPhone(path: String, message: String) {
         scope.launch {
             try {
                 val mc = messageClient ?: return@launch
                 for (node in Wearable.getNodeClient(this@RemoteActivity).connectedNodes.await()) {
-                    mc.sendMessage(node.id, PATH_PINCH, data).await()
+                    mc.sendMessage(node.id, path, message.toByteArray()).await()
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to send pinch toggle", e)
+                Log.e(TAG, "Failed to send $path $message", e)
             }
         }
     }
@@ -635,6 +640,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             Log.e(TAG, "Failed to add listeners", e)
         }
         checkConnection()
+        // The phone only watches the camera while the remote is open
+        sendToPhone(PATH_PRESENCE, "open")
         heartbeatHandler.postDelayed(heartbeatRunnable, HEARTBEAT_INTERVAL_MS)
     }
 
@@ -649,6 +656,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             Log.w(TAG, "Failed to release wake lock", e)
         }
         heartbeatHandler.removeCallbacks(heartbeatRunnable)
+        sendToPhone(PATH_PRESENCE, "closed")
         try {
             messageClient?.removeListener(this)
             Wearable.getDataClient(this).removeListener(this)
