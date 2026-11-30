@@ -71,6 +71,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private const val PINCH_SUPPRESS_MS = 300L
         private const val BUTTON_NAME_MS = 1500L
         private const val PHOTO_ONLY = "Photo only"
+        private const val VIDEO_SNAP = "Video snap"
+        private const val WHILE_RECORDING = "While recording"
         private const val PHONE_MODE_PREFIX = "mode_"
         private val RECORDING_ENDED_STATUSES = setOf("camera_opened", "photo_mode", "gallery_opened")
 
@@ -130,7 +132,11 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private var lastStatus: String? = null
     private var lastStatusAt = 0L
     private var isRecording = false
-        set(value) { field = value; updateShutterIcon() }
+        set(value) {
+            field = value
+            updateShutterIcon()
+            runOnUiThread { updatePreviewButton() }
+        }
     private var isVideoMode = false
         set(value) {
             field = value
@@ -268,6 +274,17 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
     private fun updatePreviewButton() {
         if (!::binding.isInitialized) return
+        // In video the preview slot is a mini shutter for stills mid-recording
+        if (isVideoMode) {
+            binding.btnPreview.setBackgroundResource(
+                if (isRecording) R.drawable.bg_btn_shutter else R.drawable.bg_btn_disabled
+            )
+            binding.btnPreview.setImageDrawable(null)
+            binding.btnPreview.clearColorFilter()
+            binding.btnPreview.contentDescription = if (isRecording) VIDEO_SNAP else "$VIDEO_SNAP, $WHILE_RECORDING"
+            return
+        }
+        binding.btnPreview.setImageResource(R.drawable.ic_preview)
         showToggle(binding.btnPreview, previewMode, R.drawable.bg_btn_preview, photoOnly = true)
         binding.btnPreview.contentDescription = photoOnlyName(if (previewMode) "Preview on" else "Preview off")
     }
@@ -292,7 +309,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
     private fun photoOnlyName(name: String) = if (isVideoMode) "$name, photo only" else name
 
-    /** Burst and preview do nothing in video mode, so a tap there just says so. */
+    /** Burst does nothing in video mode, so a tap there just says so. */
     private fun blockedInVideo(): Boolean {
         if (!isVideoMode) return false
         vibrate()
@@ -435,7 +452,15 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
         // Preview: tap toggles it, and shutter photos get sent back to the watch while it's on
         binding.btnPreview.setOnClickListener {
-            if (blockedInVideo()) return@setOnClickListener
+            if (isVideoMode) {
+                vibrate()
+                if (isRecording) {
+                    sendCommand("video_snap")
+                } else {
+                    binding.tvStatus.text = WHILE_RECORDING
+                }
+                return@setOnClickListener
+            }
             vibrate()
             previewMode = !previewMode
             Log.d(TAG, "Preview mode: $previewMode")
@@ -690,6 +715,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             command == "toggle_flash" -> "Flash..."
             command == "switch_camera" -> "Switching..."
             command == "open_video" -> "Video..."
+            command == "video_snap" -> "Snap..."
             command.startsWith("zoom_in") -> "Zoom +"
             command.startsWith("zoom_out") -> "Zoom \u2212"
             else -> command
@@ -810,6 +836,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             "preview_capturing" -> "Capturing\u2026"
             "preview_ready" -> "Preview"
             "preview_failed" -> "Preview N/A"
+            "snap_taken" -> "Snap saved"
+            "snap_not_found" -> "Snap N/A"
             "preview_deleted" -> "Deleted"
             "preview_delete_failed" -> "Delete failed"
             "preview_delete_denied" -> "Delete denied"
