@@ -689,6 +689,20 @@
         </LinearLayout>
 
         <TextView
+            android:id="@+id/troubleshootText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:paddingHorizontal="16dp"
+            android:gravity="center"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="?selectableItemBackground"
+            android:text="Not working? Export Debug Logs and post the file in our Discord. Say which button, what you expected and what happened instead."
+            android:textSize="13sp"
+            android:textColor="?colorPrimary" />
+
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"

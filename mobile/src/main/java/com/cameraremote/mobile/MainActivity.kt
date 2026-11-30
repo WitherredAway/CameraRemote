@@ -101,13 +101,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        binding.discordButton.setOnClickListener {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DISCORD_URL)))
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to open Discord", e)
-            }
-        }
+        binding.discordButton.setOnClickListener { openDiscord() }
+        binding.troubleshootText.setOnClickListener { openDiscord() }
 
         binding.kofiButton.setOnClickListener {
             try {
@@ -279,6 +274,14 @@ class MainActivity : AppCompatActivity() {
                     binding.watchStatusText.text = "Watch not available"
                 }
             }
+        }
+    }
+
+    private fun openDiscord() {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DISCORD_URL)))
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to open Discord", e)
         }
     }
 

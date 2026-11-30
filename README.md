@@ -55,6 +55,7 @@ Perfect for group photos, tripod shots, vlogging, or any time your phone is out 
 - **Heartbeat connection check** — 30-second interval connection monitoring with auto-reconnect
 - **Camera detection** — automatically notifies watch when camera app opens or closes
 - **Discord link** — quick link to the [Discord server](https://discord.gg/gK6wQywwzb)
+- **Troubleshooting** — not working? Export Debug Logs and post the file in the Discord, saying which button, what you expected and what happened
 - **Ko-fi link** — support the developer on [Ko-fi](https://ko-fi.com/wthrr)
 - **GitHub link** — quick link to the project repo with version info
 
