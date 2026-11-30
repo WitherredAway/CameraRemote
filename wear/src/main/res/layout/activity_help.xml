@@ -269,7 +269,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Tap: off → 3 → 5 → 10s\nThe shutter counts down first. Resets when the app opens"
+                        android:text="Tap: off → 3 → 5 → 10s\nThe shutter counts down first. Resets when the app opens\nBeeps each second at alarm volume. Turn it off in phone settings"
                         android:textColor="#B0B0B0"
                         android:textSize="11sp"
                         android:lineSpacingExtra="2dp" />
