@@ -62,8 +62,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private const val KEY_HAPTIC_DURATION = "haptic_duration_ms"
         private const val KEY_VIBRATE_COUNTDOWN = "vibrate_on_countdown"
         private const val KEY_BEEP_COUNTDOWN = "beep_on_countdown"
-        private const val BEEP_TICK_MS = 120
-        private const val BEEP_FIRE_MS = 600
+        private const val BEEP_TICK_MS = 60
+        private const val BEEP_FIRE_MS = 300
         private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
         private const val KEY_PINCH_SENSITIVITY = "pinch_sensitivity"
 
