@@ -21,7 +21,7 @@ class PinchCalibrationActivity : AppCompatActivity() {
     private companion object {
         const val TAG = "PinchCalibration"
         const val PINCH_TIMEOUT_MS = 45_000L
-        const val MOVEMENT_MS = 15_000L
+        const val MOVEMENT_MS = 20_000L
         private const val MOVEMENT_CHECKLIST =
             "\u2022 Open and close your fist\n" +
                 "\u2022 Raise the watch to look at it, then lower it\n" +
