@@ -254,6 +254,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
     /** The one shutter path for the button, the back button and double pinch. */
     private fun triggerShutter() {
+        Log.d(TAG, "Shutter: timer=${timerSeconds}s burst=$burstMode preview=$previewMode video=$isVideoMode " +
+            "recording=$isRecording counting=$isCountdownActive bursting=$isBursting")
         vibrate()
         when {
             isCountdownActive -> cancelCountdown()
