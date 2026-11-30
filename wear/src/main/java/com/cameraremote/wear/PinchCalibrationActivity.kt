@@ -315,7 +315,7 @@ class PinchCalibrationActivity : AppCompatActivity() {
     }
 
     private fun buzz() {
-        detector?.suppress(TEST_BUZZ_MS * 3)
+        detector?.suppress(TEST_BUZZ_MS * 3, "test buzz")
         defaultVibrator()?.vibrate(VibrationEffect.createOneShot(TEST_BUZZ_MS, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 

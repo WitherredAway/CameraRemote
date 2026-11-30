@@ -990,7 +990,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_SCROLL &&
             event.isFromSource(InputDeviceCompat.SOURCE_ROTARY_ENCODER)) {
-            pinchDetector?.suppress(PINCH_SUPPRESS_MS)
+            pinchDetector?.suppress(PINCH_SUPPRESS_MS, "bezel")
             val delta = -event.getAxisValue(MotionEventCompat.AXIS_SCROLL)
 
             // Queue rotation ticks — they arrive ~10ms apart from bezel
@@ -1016,12 +1016,12 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     /** The speaker shakes the watch too, so pinch detection skips the beep like a buzz. */
     private fun beep(ms: Int) {
         if (!beepOnCountdown) return
-        pinchDetector?.blank(ms + PINCH_SUPPRESS_MS)
+        pinchDetector?.blank(ms + PINCH_SUPPRESS_MS, "beep")
         toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, ms)
     }
 
     private fun vibrate() {
-        pinchDetector?.blank(hapticDurationMs + PINCH_SUPPRESS_MS)
+        pinchDetector?.blank(hapticDurationMs + PINCH_SUPPRESS_MS, "buzz")
         try {
             vibrator?.vibrate(VibrationEffect.createOneShot(hapticDurationMs, VibrationEffect.DEFAULT_AMPLITUDE))
         } catch (e: Exception) {

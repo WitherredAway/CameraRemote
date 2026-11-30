@@ -245,11 +245,15 @@ class DoublePinchDetector(
     val threshold = profile.threshold * PinchProfile.sensitivityFactor(sensitivity)
     private val picker = PeakPicker(threshold * NEAR_MISS_FRACTION)
     private val rule = DoublePinchRule(profile, threshold, { Log.d(TAG, it) }) { a, b ->
-        ignoreUntil = SystemClock.elapsedRealtime() + LOCKOUT_MS
+        blankAt = SystemClock.elapsedRealtime()
+        blankCause = "double pinch"
+        ignoreUntil = blankAt + LOCKOUT_MS
         onDoublePinch(a, b)
     }
     private val sensor = PinchSensor(context, ::onSample)
     private var ignoreUntil = 0L
+    private var blankAt = 0L
+    private var blankCause = ""
     private val recent = ArrayDeque<PinchPeak>()
 
     /** Peaks from the last few seconds, for logging what a missed pinch looked like. */
@@ -263,14 +267,21 @@ class DoublePinchDetector(
     fun stop() = sensor.stop()
 
     /** Ignores motion for a while and forgets a half-finished double, e.g. for a screen tap. */
-    fun suppress(ms: Long) {
-        blank(ms)
+    fun suppress(ms: Long, cause: String = "touch") {
+        quiet(ms, cause)
         rule.reset()
     }
 
     /** Ignores motion during our own buzz or beep, but keeps a first tap from before it. */
-    fun blank(ms: Long) {
-        ignoreUntil = maxOf(ignoreUntil, SystemClock.elapsedRealtime() + ms)
+    fun blank(ms: Long, cause: String) {
+        quiet(ms, cause)
+        Log.d(TAG, "quiet ${ms}ms for $cause")
+    }
+
+    private fun quiet(ms: Long, cause: String) {
+        blankAt = SystemClock.elapsedRealtime()
+        blankCause = cause
+        ignoreUntil = maxOf(ignoreUntil, blankAt + ms)
     }
 
     private fun onSample(timeMs: Long, score: Float, rotation: Float) {
@@ -278,11 +289,17 @@ class DoublePinchDetector(
         val betweenRuns = !picker.inPeak
         val peak = picker.feed(timeMs, score, rotation)
         if (timeMs < ignoreUntil) {
-            if (peak != null) Log.d(TAG, "blanked by our own buzz or a touch: ${peak.describe()}")
+            if (peak != null) {
+                Log.d(TAG, "blanked ${timeMs - blankAt}ms after $blankCause (quiet ${ignoreUntil - blankAt}ms): ${peak.describe()}")
+            }
             return
         }
         if (betweenRuns) rule.tick(timeMs)
         if (peak == null) return
+        // Shows whether a quiet window ended too early for its buzz or beep
+        if (timeMs - ignoreUntil < AFTER_QUIET_LOG_MS) {
+            Log.d(TAG, "${timeMs - ignoreUntil}ms after $blankCause quiet ended: ${peak.describe()}")
+        }
         synchronized(recent) {
             recent.addLast(peak)
             while (timeMs - recent.first().timeMs > RECENT_MS) recent.removeFirst()
@@ -295,5 +312,6 @@ class DoublePinchDetector(
         const val NEAR_MISS_FRACTION = 0.6f
         const val LOCKOUT_MS = 600L
         const val RECENT_MS = 3000L
+        const val AFTER_QUIET_LOG_MS = 300L
     }
 }
