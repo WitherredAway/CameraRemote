@@ -116,6 +116,7 @@ class CameraControlService : AccessibilityService() {
     private lateinit var messageClient: MessageClient
     private lateinit var settings: SettingsManager
     private var burstCancelled = false
+    private var burstNextShot: Runnable? = null
 
     // Common content descriptions for camera controls across popular camera apps
     private val shutterDescriptions = listOf(
@@ -240,7 +241,10 @@ class CameraControlService : AccessibilityService() {
             "zoom_in" -> requireCameraOpen { zoom(zoomIn = true, steps = 1) }
             "zoom_out" -> requireCameraOpen { zoom(zoomIn = false, steps = 1) }
             "open_gallery" -> openGallery()
-            "burst_capture" -> withCameraOpen { burstCapture() }
+            "burst_capture" -> {
+                burstCancelled = false
+                withCameraOpen { burstCapture() }
+            }
             "cancel_burst" -> cancelBurst()
             "capture_timer" -> captureWithTimer()
             "preview_capture" -> withCameraOpen { previewCapture() }
@@ -1262,7 +1266,7 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun burstCapture() {
-        burstCancelled = false
+        if (burstCancelled) return
         val burstCount = settings.getBurstCount()
         sendStatusToWatch("burst_$burstCount")
         burstCaptureNext(1, burstCount, retries = 0)
@@ -1270,7 +1274,8 @@ class CameraControlService : AccessibilityService() {
 
     private fun cancelBurst() {
         burstCancelled = true
-        handler.removeCallbacksAndMessages(null)
+        burstNextShot?.let { handler.removeCallbacks(it) }
+        burstNextShot = null
         sendStatusToWatch("burst_cancelled")
         Log.d(TAG, "Burst capture cancelled")
     }
@@ -1287,15 +1292,22 @@ class CameraControlService : AccessibilityService() {
                 true -> BURST_CAPTURE_FLASH_INTERVAL_MS
                 false -> BURST_CAPTURE_INTERVAL_MS
             }
-            handler.postDelayed({ burstCaptureNext(current + 1, total, retries = 0) }, interval)
+            scheduleBurstShot(interval) { burstCaptureNext(current + 1, total, retries = 0) }
         } else if (retries < BURST_SHUTTER_MAX_RETRIES) {
             // Shutter not found yet, retry after a short delay (up to 2s)
             Log.d(TAG, "burstCapture: shutter not found for shot $current, retrying...")
-            handler.postDelayed({ burstCaptureNext(current, total, retries + 1) }, BURST_SHUTTER_RETRY_DELAY_MS)
+            scheduleBurstShot(BURST_SHUTTER_RETRY_DELAY_MS) { burstCaptureNext(current, total, retries + 1) }
         } else {
             Log.w(TAG, "burstCapture: shutter not found for shot $current after 2s, giving up")
             sendStatusToWatch("shutter_not_found")
         }
+    }
+
+    /** Kept so a cancel only drops the burst's next shot, not other pending work. */
+    private fun scheduleBurstShot(delayMs: Long, shot: () -> Unit) {
+        val next = Runnable(shot)
+        burstNextShot = next
+        handler.postDelayed(next, delayMs)
     }
 
     /** The tile's timer button. The remote's timer runs on the watch. */
