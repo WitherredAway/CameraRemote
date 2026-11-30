@@ -2,11 +2,17 @@ package com.cameraremote.mobile
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
+import com.google.android.gms.wearable.PutDataMapRequest
+import com.google.android.gms.wearable.Wearable
 
 class SettingsManager(context: Context) {
 
     companion object {
+        private const val TAG = "SettingsManager"
         private const val PREFS_NAME = "camera_remote_prefs"
+        private const val WEARABLE_SETTINGS_PATH = "/camera_remote/settings"
+        private const val KEY_TIMESTAMP = "timestamp"
 
         // Camera Control
         private const val KEY_AUTO_OPEN_CAMERA = "auto_open_camera"
@@ -35,8 +41,30 @@ class SettingsManager(context: Context) {
         private const val DEFAULT_TIMER_SECONDS = 3
     }
 
+    private val appContext = context.applicationContext
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    /** Pushes the watch's settings over the Wearable Data Layer. */
+    fun syncToWatch() {
+        try {
+            val putReq = PutDataMapRequest.create(WEARABLE_SETTINGS_PATH).apply {
+                dataMap.putInt(KEY_HAPTIC_DURATION, getHapticDurationMs())
+                dataMap.putInt(KEY_DEFAULT_TIMER_SECONDS, getDefaultTimerSeconds())
+                dataMap.putBoolean(KEY_VIBRATE_ON_COUNTDOWN, isVibrateOnCountdownEnabled())
+                dataMap.putBoolean(KEY_PINCH_SHUTTER, isPinchShutterEnabled())
+                dataMap.putInt(KEY_PINCH_SENSITIVITY, getPinchSensitivity())
+                dataMap.putBoolean(KEY_PINCH_USES_TIMER, isPinchUsesTimer())
+                dataMap.putLong(KEY_TIMESTAMP, System.currentTimeMillis())
+            }
+            Wearable.getDataClient(appContext)
+                .putDataItem(putReq.asPutDataRequest().setUrgent())
+                .addOnSuccessListener { Log.d(TAG, "Watch settings synced") }
+                .addOnFailureListener { e -> Log.e(TAG, "Failed to sync watch settings", e) }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to sync watch settings", e)
+        }
+    }
 
     /** Every setting with its current value, defaults included, for debug logs. */
     fun describe(): Map<String, Any> = sortedMapOf(

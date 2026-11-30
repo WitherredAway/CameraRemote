@@ -15,15 +15,6 @@ class SettingsActivity : AppCompatActivity() {
     companion object {
         private const val TAG = "SettingsActivity"
 
-        // Wearable Data Layer
-        private const val WEARABLE_SETTINGS_PATH = "/camera_remote/settings"
-        private const val KEY_HAPTIC_DURATION_MS = "haptic_duration_ms"
-        private const val KEY_DEFAULT_TIMER_SECONDS = "default_timer_seconds"
-        private const val KEY_VIBRATE_ON_COUNTDOWN = "vibrate_on_countdown"
-        private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
-        private const val KEY_PINCH_SENSITIVITY = "pinch_sensitivity"
-        private const val KEY_PINCH_USES_TIMER = "pinch_uses_timer"
-        private const val KEY_TIMESTAMP = "timestamp"
 
         // Validation ranges — Camera Control
         private const val CAMERA_LAUNCH_DELAY_MIN_MS = 100
@@ -185,34 +176,10 @@ class SettingsActivity : AppCompatActivity() {
             settings.setPinchUsesTimer(pinchTimerSwitch.isChecked)
 
             // Sync watch settings via Wearable Data Layer
-            syncWatchSettings()
+            settings.syncToWatch()
 
             Toast.makeText(this, "Settings saved", Toast.LENGTH_SHORT).show()
             finish()
-        }
-    }
-
-    private fun syncWatchSettings() {
-        try {
-            val putReq = com.google.android.gms.wearable.PutDataMapRequest.create(WEARABLE_SETTINGS_PATH).apply {
-                dataMap.putInt(KEY_HAPTIC_DURATION_MS, settings.getHapticDurationMs())
-                dataMap.putInt(KEY_DEFAULT_TIMER_SECONDS, settings.getDefaultTimerSeconds())
-                dataMap.putBoolean(KEY_VIBRATE_ON_COUNTDOWN, settings.isVibrateOnCountdownEnabled())
-                dataMap.putBoolean(KEY_PINCH_SHUTTER, settings.isPinchShutterEnabled())
-                dataMap.putInt(KEY_PINCH_SENSITIVITY, settings.getPinchSensitivity())
-                dataMap.putBoolean(KEY_PINCH_USES_TIMER, settings.isPinchUsesTimer())
-                dataMap.putLong(KEY_TIMESTAMP, System.currentTimeMillis())
-            }
-            com.google.android.gms.wearable.Wearable.getDataClient(this)
-                .putDataItem(putReq.asPutDataRequest().setUrgent())
-                .addOnSuccessListener {
-                    android.util.Log.d(TAG, "Watch settings synced")
-                }
-                .addOnFailureListener { e ->
-                    android.util.Log.e(TAG, "Failed to sync watch settings", e)
-                }
-        } catch (e: Exception) {
-            android.util.Log.e(TAG, "Failed to sync watch settings", e)
         }
     }
 }
