@@ -1125,14 +1125,14 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun previewCapture() {
-        val previousId = latestImageId()
+        val previousId = runCatching { latestImageId() }.getOrElse { failPreview(it); return }
         doCapture()
         sendStatusToWatch("preview_capturing")
         // The camera saves the photo asynchronously, so wait until a newer image shows up
         val deadline = System.currentTimeMillis() + PREVIEW_TIMEOUT_MS
         val poll = object : Runnable {
             override fun run() {
-                val id = latestImageId()
+                val id = runCatching { latestImageId() }.getOrElse { failPreview(it); return }
                 when {
                     id != null && id != previousId -> sendPreviewToWatch(id)
                     System.currentTimeMillis() < deadline -> handler.postDelayed(this, PREVIEW_POLL_MS)
@@ -1144,6 +1144,11 @@ class CameraControlService : AccessibilityService() {
             }
         }
         handler.postDelayed(poll, PREVIEW_POLL_MS)
+    }
+
+    private fun failPreview(e: Throwable) {
+        Log.e(TAG, "previewCapture: MediaStore query failed", e)
+        sendStatusToWatch("preview_failed")
     }
 
     private fun latestImageId(): Long? {
