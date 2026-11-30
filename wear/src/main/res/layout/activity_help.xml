@@ -318,7 +318,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Burst Timer -->
+            <!-- Burst -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -354,6 +354,48 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Tap: on/off. When on, the shutter fires a burst\nResets when the app opens"
+                        android:textColor="#B0B0B0"
+                        android:textSize="11sp"
+                        android:lineSpacingExtra="2dp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Double Pinch -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="10dp">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="@drawable/bg_btn_pinch_on"
+                    android:src="@drawable/ic_pinch"
+                    android:tint="#000000"
+                    android:scaleType="centerInside"
+                    android:padding="4dp" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginStart="10dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Double Pinch"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Tap: double pinch on/off\nGreen when on, stays on after closing"
                         android:textColor="#B0B0B0"
                         android:textSize="11sp"
                         android:lineSpacingExtra="2dp" />
@@ -398,7 +440,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="During video recording:\nShutter stops the recording\nTimer shows elapsed time"
+                android:text="During video recording:\nStatus shows elapsed time\nThe timer delays the start, stopping is instant"
                 android:textColor="#B0B0B0"
                 android:textSize="11sp"
                 android:lineSpacingExtra="2dp"
