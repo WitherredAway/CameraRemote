@@ -22,7 +22,7 @@ object PinchCalibration {
     private const val MOVEMENT_PERCENTILE = 0.9f
     private const val MIN_GAP_FLOOR_MS = 40L
     private const val ROTATION_MARGIN = 1.5f
-    private const val MIN_MAX_ROTATION = 0.5f
+    private const val MIN_MAX_ROTATION = 1f
     /** A "no" in try it never raises the threshold past the weaker tap of this share of your real pinches. */
     private const val KEEP_PINCHES_PERCENTILE = 0.1f
     /** A "missed one" in try it lowers the threshold by this much. */
