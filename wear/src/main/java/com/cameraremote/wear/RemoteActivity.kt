@@ -195,7 +195,6 @@ private val SHUTTER_KEYCODES = setOf(
             }
         })
 
-        loadSyncedSettings()
         setupButtons()
         Log.d(TAG, "onCreate completed")
     }
@@ -433,6 +432,8 @@ private val SHUTTER_KEYCODES = setOf(
         } catch (e: Exception) {
             Log.w(TAG, "Failed to acquire wake lock", e)
         }
+        // Reload here so changes made on the phone while paused (e.g. in Help) aren't missed
+        loadSyncedSettings()
         try {
             messageClient?.addListener(this)
             Wearable.getDataClient(this).addListener(this)
