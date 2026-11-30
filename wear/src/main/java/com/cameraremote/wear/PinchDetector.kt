@@ -87,8 +87,11 @@ class PeakPicker(var floor: Float) {
     private var peakTime = 0L
     private var peakStrength = 0f
     private var inPeak = false
+    private var reboundUntil = 0L
 
     fun feed(timeMs: Long, score: Float): PinchPeak? {
+        // A tap rings for a moment after its peak; don't count that as a second pinch
+        if (!inPeak && timeMs < reboundUntil) return null
         if (score >= floor) {
             if (!inPeak || score > peakStrength) {
                 peakTime = timeMs
@@ -104,7 +107,12 @@ class PeakPicker(var floor: Float) {
     fun flush(): PinchPeak? {
         if (!inPeak) return null
         inPeak = false
+        reboundUntil = peakTime + REBOUND_MS
         return PinchPeak(peakTime, peakStrength)
+    }
+
+    private companion object {
+        const val REBOUND_MS = 60L
     }
 }
 
