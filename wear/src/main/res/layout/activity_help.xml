@@ -26,6 +26,15 @@
                 android:textSize="16sp"
                 android:textStyle="bold"
                 android:gravity="center"
+                android:layout_marginBottom="4dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Hold any button to see what it is"
+                android:textColor="#B0B0B0"
+                android:textSize="11sp"
+                android:gravity="center"
                 android:layout_marginBottom="12dp" />
 
             <!-- Shutter -->
