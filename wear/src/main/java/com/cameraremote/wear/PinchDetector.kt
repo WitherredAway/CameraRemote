@@ -144,7 +144,8 @@ class PeakPicker(var floor: Float) {
 /**
  * Decides which peaks make a double pinch: two taps inside the gap window, with nothing as strong
  * for [PinchProfile.quietMs] before the first or after the second. Movement makes clusters of peaks,
- * a double pinch is exactly two. Shared by live detection and calibration's dry runs.
+ * a double pinch is exactly two. Each tap rings with a weaker echo, and echoes don't count.
+ * Shared by live detection and calibration's dry runs.
  */
 class DoublePinchRule(
     private val profile: PinchProfile,
@@ -155,6 +156,7 @@ class DoublePinchRule(
     private var first: PinchPeak? = null
     private var pending: Pair<PinchPeak, PinchPeak>? = null
     private var lastActivityMs = Long.MIN_VALUE / 2
+    private var lastActivityStrength = 0f
 
     /** Call [tick] only between runs, so a third tap still in progress can reject a pending double. */
     fun feed(peak: PinchPeak) {
@@ -163,14 +165,24 @@ class DoublePinchRule(
             log("near miss: ${peak.describe()} threshold=${"%.2f".format(threshold)}")
             return
         }
-        val quietBefore = peak.timeMs - lastActivityMs >= profile.quietMs
+        val quietBefore = peak.timeMs - lastActivityMs >= profile.quietMs ||
+            isEcho(lastActivityStrength, peak.strength)
         lastActivityMs = peak.timeMs
+        lastActivityStrength = peak.strength
         if (peak.rotation > profile.maxRotation) {
             reject("wrist rotating (maxRotation=${"%.2f".format(profile.maxRotation)})", peak)
             return
         }
-        if (pending != null) {
-            reject("third tap right after a double", peak)
+        pending?.let { (a, b) ->
+            when {
+                isEcho(peak.strength, minOf(a.strength, b.strength)) -> log("echo ignored: ${peak.describe()}")
+                // The "second tap" was the first one's echo, and this is the real second tap
+                isEcho(b.strength, a.strength) && peak.timeMs - a.timeMs <= profile.maxGapMs -> {
+                    pending = a to peak
+                    log("second tap, replacing echo: ${peak.describe()} gap=${peak.timeMs - a.timeMs}ms")
+                }
+                else -> reject("third tap right after a double", peak)
+            }
             return
         }
         val prev = first
@@ -204,9 +216,16 @@ class DoublePinchRule(
         pending = null
     }
 
+    private fun isEcho(strength: Float, of: Float) = strength < of * ECHO_FRACTION
+
     private fun reject(reason: String, peak: PinchPeak) {
         log("rejected, $reason: ${peak.describe()}")
         reset()
+    }
+
+    private companion object {
+        /** A peak weaker than this share of a tap is that tap ringing, not a new one. */
+        const val ECHO_FRACTION = 0.75f
     }
 }
 
