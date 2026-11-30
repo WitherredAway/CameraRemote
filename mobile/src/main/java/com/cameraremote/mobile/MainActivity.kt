@@ -34,6 +34,7 @@ class MainActivity : AppCompatActivity() {
         private const val TAG = "MainActivity"
         private const val GITHUB_URL = "https://github.com/WitherredAway/CameraRemote"
         private const val DISCORD_URL = "https://discord.gg/gK6wQywwzb"
+        private const val RELEASES_URL = "$GITHUB_URL/releases"
         private const val KOFI_URL = "https://ko-fi.com/wthrr"
         private const val PERMISSION_REQUEST_CODE = 100
     }
@@ -94,6 +95,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.githubButton.setOnClickListener { openUrl(GITHUB_URL) }
+        binding.changelogButton.setOnClickListener { openUrl(RELEASES_URL) }
         binding.discordButton.setOnClickListener { openUrl(DISCORD_URL) }
         binding.troubleshootText.setOnClickListener { openUrl(DISCORD_URL) }
         binding.kofiButton.setOnClickListener { openUrl(KOFI_URL) }
