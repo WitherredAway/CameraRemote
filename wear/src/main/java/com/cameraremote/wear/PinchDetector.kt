@@ -82,36 +82,30 @@ class PinchSensor(context: Context, private val onScore: (timeMs: Long, score: F
     }
 }
 
-/** Turns the score stream into peaks: the highest point of each run above [floor]. A run gives one peak at most. */
+/** Turns the score stream into peaks: the highest point of each run above [floor], once the run ends. */
 class PeakPicker(var floor: Float) {
     private var peakTime = 0L
     private var peakStrength = 0f
     private var inPeak = false
     private var quietUntil = 0L
-    // A long run (a wrist swing) must dip below the floor before it can count as another peak
-    private var armed = true
 
     fun feed(timeMs: Long, score: Float): PinchPeak? {
-        if (score < floor) armed = true
-        if (timeMs < quietUntil || !armed) return null
+        if (timeMs < quietUntil) return null
         if (score >= floor) {
             if (!inPeak || score > peakStrength) {
                 peakTime = timeMs
                 peakStrength = score
             }
             inPeak = true
-            if (timeMs - peakTime < MAX_PEAK_MS) return null
-        } else if (!inPeak) {
             return null
         }
+        if (!inPeak) return null
         inPeak = false
-        armed = score < floor
         quietUntil = timeMs + REFRACTORY_MS
         return PinchPeak(peakTime, peakStrength)
     }
 
     private companion object {
-        const val MAX_PEAK_MS = 60L
         const val REFRACTORY_MS = 50L
     }
 }
