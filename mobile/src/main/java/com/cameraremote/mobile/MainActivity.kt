@@ -93,24 +93,10 @@ class MainActivity : AppCompatActivity() {
             exportDebugLogs()
         }
 
-        binding.githubButton.setOnClickListener {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL)))
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to open GitHub", e)
-            }
-        }
-
-        binding.discordButton.setOnClickListener { openDiscord() }
-        binding.troubleshootText.setOnClickListener { openDiscord() }
-
-        binding.kofiButton.setOnClickListener {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KOFI_URL)))
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to open Ko-fi", e)
-            }
-        }
+        binding.githubButton.setOnClickListener { openUrl(GITHUB_URL) }
+        binding.discordButton.setOnClickListener { openUrl(DISCORD_URL) }
+        binding.troubleshootText.setOnClickListener { openUrl(DISCORD_URL) }
+        binding.kofiButton.setOnClickListener { openUrl(KOFI_URL) }
 
         checkForUpdates()
         requestPermissionsIfNeeded()
@@ -277,11 +263,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openDiscord() {
+    private fun openUrl(url: String) {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DISCORD_URL)))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to open Discord", e)
+            Log.e(TAG, "Failed to open $url", e)
         }
     }
 
