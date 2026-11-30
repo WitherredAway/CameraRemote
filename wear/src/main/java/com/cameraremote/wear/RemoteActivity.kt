@@ -26,6 +26,7 @@ import com.google.android.gms.wearable.DataClient
 import com.google.android.material.color.DynamicColors
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
+import com.google.android.gms.wearable.DataMap
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.MessageEvent
@@ -240,12 +241,7 @@ private val SHUTTER_KEYCODES = setOf(
                 .addOnSuccessListener { dataItems ->
                     for (item in dataItems) {
                         if (item.uri.path == PATH_SETTINGS) {
-                            val dataMap = DataMapItem.fromDataItem(item).dataMap
-                            hapticDurationMs = dataMap.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
-                            timerSeconds = dataMap.getInt(KEY_TIMER_SECONDS, DEFAULT_TIMER_SECONDS)
-                            vibrateOnCountdown = dataMap.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
-                            saveSettingsLocally()
-                            Log.d(TAG, "Loaded settings: haptic=${hapticDurationMs}ms, timer=${timerSeconds}s, vibrateCountdown=$vibrateOnCountdown")
+                            applySyncedSettings(DataMapItem.fromDataItem(item).dataMap, "Loaded settings")
                         }
                     }
                     dataItems.release()
@@ -253,6 +249,14 @@ private val SHUTTER_KEYCODES = setOf(
         } catch (e: Exception) {
             Log.w(TAG, "Failed to load synced settings", e)
         }
+    }
+
+    private fun applySyncedSettings(dataMap: DataMap, source: String) {
+        hapticDurationMs = dataMap.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
+        timerSeconds = dataMap.getInt(KEY_TIMER_SECONDS, DEFAULT_TIMER_SECONDS)
+        vibrateOnCountdown = dataMap.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
+        saveSettingsLocally()
+        Log.d(TAG, "$source: haptic=${hapticDurationMs}ms, timer=${timerSeconds}s, vibrateCountdown=$vibrateOnCountdown")
     }
 
     private fun saveSettingsLocally() {
@@ -646,12 +650,7 @@ private val SHUTTER_KEYCODES = setOf(
             if (event.type == DataEvent.TYPE_CHANGED) {
                 when (event.dataItem.uri.path) {
                     PATH_SETTINGS -> {
-                        val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
-                        hapticDurationMs = dataMap.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
-                        timerSeconds = dataMap.getInt(KEY_TIMER_SECONDS, DEFAULT_TIMER_SECONDS)
-                        vibrateOnCountdown = dataMap.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
-                        saveSettingsLocally()
-                        Log.d(TAG, "Settings updated: haptic=${hapticDurationMs}ms, timer=${timerSeconds}s, vibrateCountdown=$vibrateOnCountdown")
+                        applySyncedSettings(DataMapItem.fromDataItem(event.dataItem).dataMap, "Settings updated")
                     }
                     PATH_PREVIEW -> {
                         val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
