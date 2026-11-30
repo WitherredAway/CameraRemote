@@ -171,6 +171,7 @@ class CameraControlService : AccessibilityService() {
     private var cameraPackage: String? = null
     private var lastScreen: CameraScreen? = null
     private var screenCheckPending = false
+    private var lastFlashText: String? = null
     private val screenCheck = Runnable { reportScreenChange() }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -205,6 +206,7 @@ class CameraControlService : AccessibilityService() {
             root.recycle()
             return
         }
+        reportFlashChange(root)
         val screen = readCameraScreen(root)
         if (screen == null || screen == lastScreen) {
             root.recycle()
@@ -222,6 +224,28 @@ class CameraControlService : AccessibilityService() {
                 CameraScreen.RECORDING -> "mode_recording:$elapsed"
             }
         )
+    }
+
+    /**
+     * Samsung keeps the flash state in the flash button's text, e.g. BACK_TORCH_OFF, so a
+     * change made on the phone reaches the watch. Auto and unknown texts are left alone.
+     */
+    private fun reportFlashChange(root: AccessibilityNodeInfo) {
+        val nodes = root.findAccessibilityNodeInfosByText("flash")
+        val text = nodes.firstOrNull { it.contentDescription?.toString().equals("flash", ignoreCase = true) }
+            ?.text?.toString()?.uppercase()
+        for (node in nodes) node.recycle()
+        if (text == null || text == lastFlashText) return
+        lastFlashText = text
+        val on = when {
+            text.endsWith("_ON") -> true
+            text.endsWith("_OFF") -> false
+            else -> null
+        }
+        Log.d(TAG, "Flash button text is now '$text' (on=$on)")
+        if (on == null || on == flashOn) return
+        flashOn = on
+        sendStatusToWatch(if (on) "phone_flash_on" else "phone_flash_off")
     }
 
     /** Reads an on-screen recording clock like 00:01:07 or 01:07, 0 when there isn't one. */
