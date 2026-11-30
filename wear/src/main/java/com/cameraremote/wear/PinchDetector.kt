@@ -103,7 +103,9 @@ class PeakPicker(var floor: Float) {
     private var runStart = 0L
     private var runRotation = 0f
     private var lastTime = 0L
-    private var inPeak = false
+    /** A run is still going, so its peak hasn't been reported yet. */
+    var inPeak = false
+        private set
     private var reboundUntil = 0L
 
     fun feed(timeMs: Long, score: Float, rotation: Float): PinchPeak? {
@@ -154,9 +156,10 @@ class DoublePinchRule(
     private var pending: Pair<PinchPeak, PinchPeak>? = null
     private var lastActivityMs = Long.MIN_VALUE / 2
 
+    /** Call [tick] only between runs, so a third tap still in progress can reject a pending double. */
     fun feed(peak: PinchPeak) {
-        tick(peak.timeMs)
         if (peak.strength < threshold) {
+            tick(peak.timeMs)
             log("near miss: ${peak.describe()} threshold=${"%.2f".format(threshold)}")
             return
         }
@@ -244,7 +247,7 @@ class DoublePinchDetector(
         val peak = picker.feed(timeMs, score, rotation)
         if (timeMs < ignoreUntil) return
         if (peak == null) {
-            rule.tick(timeMs)
+            if (!picker.inPeak) rule.tick(timeMs)
             return
         }
         synchronized(recent) {
