@@ -1,6 +1,7 @@
 package com.cameraremote.wear
 
 import android.content.Context
+import android.util.Log
 
 /**
  * How sharp a pinch has to be, how fast the wrist may turn during one, how far apart the two pinches
@@ -62,6 +63,7 @@ data class PinchProfile(
         }
 
         fun reset(context: Context) {
+            Log.d("PinchCalibration", "reset to defaults: cleared ${load(context).describe()} now ${DEFAULT.describe()}")
             prefs(context).edit().clear().apply()
         }
 
