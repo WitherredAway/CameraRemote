@@ -3,6 +3,8 @@ package com.cameraremote.wear
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Bundle
 import android.os.CountDownTimer
@@ -21,6 +23,7 @@ import android.widget.ImageButton
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.InputDeviceCompat
 import androidx.core.view.MotionEventCompat
+import androidx.lifecycle.Lifecycle
 import com.cameraremote.wear.databinding.ActivityRemoteBinding
 import com.google.android.gms.wearable.DataClient
 import com.google.android.material.color.DynamicColors
@@ -135,6 +138,7 @@ private val SHUTTER_KEYCODES = setOf(
     private var isBurstCountdown = false
         set(value) { field = value; updateBurstButton() }
     private var wakeLock: PowerManager.WakeLock? = null
+    private var pinchSession: MediaSession? = null
     private var recordingStartTime = 0L
     private val recordingTimerHandler = Handler(Looper.getMainLooper())
     private val recordingTimerRunnable = object : Runnable {
@@ -224,6 +228,49 @@ private val SHUTTER_KEYCODES = setOf(
         )
     }
 
+    /**
+     * Experimental: Galaxy Watch double pinch never reaches the activity as a key event,
+     * so expose a media session while resumed in case it's routed as media play/pause.
+     */
+    private fun updatePinchSession() {
+        if (!pinchShutterEnabled || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            stopPinchSession()
+            return
+        }
+        if (pinchSession != null) return
+        pinchSession = MediaSession(this, "CameraRemotePinch").apply {
+            setCallback(object : MediaSession.Callback() {
+                override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
+                    @Suppress("DEPRECATION")
+                    val key = mediaButtonIntent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)
+                    Log.d(INPUT_TAG, "Media button: $key")
+                    return super.onMediaButtonEvent(mediaButtonIntent)
+                }
+                override fun onPlay() {
+                    Log.d(INPUT_TAG, "Media session play -> shutter")
+                    triggerShutter()
+                }
+                override fun onPause() {
+                    Log.d(INPUT_TAG, "Media session pause -> shutter")
+                    triggerShutter()
+                }
+            })
+            setPlaybackState(
+                PlaybackState.Builder()
+                    .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE)
+                    .setState(PlaybackState.STATE_PAUSED, 0L, 1f)
+                    .build()
+            )
+            isActive = true
+        }
+        Log.d(INPUT_TAG, "Pinch media session active")
+    }
+
+    private fun stopPinchSession() {
+        pinchSession?.release()
+        pinchSession = null
+    }
+
     private fun cancelBurst() {
         isBursting = false
         sendCommand("cancel_burst")
@@ -300,6 +347,7 @@ private val SHUTTER_KEYCODES = setOf(
         vibrateOnCountdown = dataMap.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
         pinchShutterEnabled = dataMap.getBoolean(KEY_PINCH_SHUTTER, true)
         saveSettingsLocally()
+        updatePinchSession()
         Log.d(TAG, "$source: haptic=${hapticDurationMs}ms, timer=${timerSeconds}s, vibrateCountdown=$vibrateOnCountdown, pinchShutter=$pinchShutterEnabled")
     }
 
@@ -483,6 +531,7 @@ private val SHUTTER_KEYCODES = setOf(
         }
         // Reload here so changes made on the phone while paused (e.g. in Help) aren't missed
         loadSyncedSettings()
+        updatePinchSession()
         try {
             messageClient?.addListener(this)
             Wearable.getDataClient(this).addListener(this)
@@ -502,6 +551,7 @@ private val SHUTTER_KEYCODES = setOf(
             Log.w(TAG, "Failed to release wake lock", e)
         }
         heartbeatHandler.removeCallbacks(heartbeatRunnable)
+        stopPinchSession()
         try {
             messageClient?.removeListener(this)
             Wearable.getDataClient(this).removeListener(this)
