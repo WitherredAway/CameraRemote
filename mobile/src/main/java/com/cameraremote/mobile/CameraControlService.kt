@@ -128,6 +128,8 @@ class CameraControlService : AccessibilityService() {
         "record", "start recording", "record video", "stop recording",
         "recording", "record button"
     )
+    private val stopRecordingDescriptions = listOf("stop recording", "stop video")
+    private val startRecordingDescriptions = listOf("start recording", "record video")
     private val switchCameraDescriptions = listOf(
         "switch camera", "flip camera", "toggle camera", "front camera",
         "rear camera", "rotate camera", "selfie",
@@ -491,35 +493,37 @@ class CameraControlService : AccessibilityService() {
         }
     }
 
-    /**
-     * Check if the camera is currently in video mode by looking for record buttons
-     * but no photo shutter buttons.
-     */
-    private fun isInVideoMode(existingRoot: AccessibilityNodeInfo? = null): Boolean {
-        val root = existingRoot ?: rootInActiveWindow ?: return false
-        var hasRecord = false
-        var hasShutter = false
+    private enum class CameraScreen { PHOTO, VIDEO, RECORDING }
 
-        for (desc in recordDescriptions) {
-            val nodes = root.findAccessibilityNodeInfosByText(desc)
-            if (nodes.isNotEmpty()) {
-                hasRecord = true
-                for (node in nodes) node.recycle()
-                break
-            }
+    private fun hasNodeWithText(root: AccessibilityNodeInfo, labels: List<String>): Boolean =
+        labels.any { label ->
+            val nodes = root.findAccessibilityNodeInfosByText(label)
+            val found = nodes.isNotEmpty()
+            for (node in nodes) node.recycle()
+            found
         }
-        for (desc in shutterDescriptions) {
-            val nodes = root.findAccessibilityNodeInfosByText(desc)
-            if (nodes.isNotEmpty()) {
-                hasShutter = true
-                for (node in nodes) node.recycle()
-                break
-            }
+
+    /**
+     * Reads the camera's mode off the screen. Recording is checked first, since Samsung's
+     * snapshot button while recording is labelled "Capture" and looks like a photo shutter.
+     */
+    private fun readCameraScreen(existingRoot: AccessibilityNodeInfo? = null): CameraScreen? {
+        val root = existingRoot ?: rootInActiveWindow ?: return null
+        val screen = when {
+            hasNodeWithText(root, stopRecordingDescriptions) -> CameraScreen.RECORDING
+            hasNodeWithText(root, startRecordingDescriptions) -> CameraScreen.VIDEO
+            // Apps without those labels: a record button and no shutter means video
+            hasNodeWithText(root, recordDescriptions) && !hasNodeWithText(root, shutterDescriptions) ->
+                CameraScreen.VIDEO
+            else -> CameraScreen.PHOTO
         }
         if (existingRoot == null) root.recycle()
-        Log.d(TAG, "isInVideoMode: hasRecord=$hasRecord, hasShutter=$hasShutter")
-        return hasRecord && !hasShutter
+        Log.d(TAG, "readCameraScreen: $screen")
+        return screen
     }
+
+    private fun isInVideoMode(existingRoot: AccessibilityNodeInfo? = null): Boolean =
+        readCameraScreen(existingRoot).let { it != null && it != CameraScreen.PHOTO }
 
     /**
      * Try to switch from video mode to photo mode by clicking a "Photo" mode tab/button.
@@ -537,7 +541,20 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun doCapture() {
-        // If currently recording video, stop the recording first
+        when (readCameraScreen()) {
+            CameraScreen.RECORDING -> if (findAndClickButton(stopRecordingDescriptions)) {
+                isRecording = false
+                sendStatusToWatch("recording_stopped")
+                return
+            }
+            CameraScreen.VIDEO -> if (findAndClickButton(startRecordingDescriptions)) {
+                isRecording = true
+                sendStatusToWatch("recording_started")
+                return
+            }
+            else -> {}
+        }
+        // Apps without clear start/stop labels: if currently recording, stop it first
         if (isRecording) {
             if (findAndClickButton(recordDescriptions)) {
                 isRecording = false
