@@ -9,6 +9,7 @@ import android.os.CountDownTimer
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -72,6 +73,13 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         // Zoom
         private const val ZOOM_INTERVAL_MS = 200L
 
+        // Same status again within this window updates the text without buzzing
+        private const val STATUS_REPEAT_QUIET_MS = 2000L
+        // Statuses that never buzz: camera_detected fires whenever the camera is opened on the phone
+        private val QUIET_STATUSES = setOf("camera_detected")
+        // Each capture is a new photo, so it always buzzes
+        private val ALWAYS_BUZZ_STATUSES = setOf("captured")
+
         private val BURST_FAILED_STATUSES = setOf(
             "camera_not_open", "shutter_not_found", "capture_failed", "service_not_enabled"
         )
@@ -93,6 +101,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private var vibrateOnCountdown = true
     private var captureCount = 0
     private var lastPreviewUri: String? = null
+    private var lastStatus: String? = null
+    private var lastStatusAt = 0L
     private var isRecording = false
         set(value) { field = value; updateShutterIcon() }
     private var isVideoMode = false
@@ -584,7 +594,11 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
                     formatStatus(status)
                 }
                 binding.tvStatus.text = display
-                vibrate()
+                val now = SystemClock.elapsedRealtime()
+                val repeat = status == lastStatus && now - lastStatusAt < STATUS_REPEAT_QUIET_MS
+                lastStatus = status
+                lastStatusAt = now
+                if (status !in QUIET_STATUSES && (!repeat || status in ALWAYS_BUZZ_STATUSES)) vibrate()
             }
         }
     }
