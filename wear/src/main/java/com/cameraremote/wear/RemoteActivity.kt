@@ -534,18 +534,24 @@ private val SHUTTER_KEYCODES = setOf(
         Log.d(TAG, "sendCommand: $command")
         binding.tvStatus.text = formatCommand(command)
 
+        fun showSendFailure(message: String) = runOnUiThread {
+            binding.tvStatus.text = message
+            // A burst that never reached the phone mustn't leave the shutter in cancel mode
+            if (command == "burst_capture") isBursting = false
+        }
+
         scope.launch {
             try {
                 val nodes = Wearable.getNodeClient(this@RemoteActivity).connectedNodes.await()
                 Log.d(TAG, "Sending '$command' to ${nodes.size} node(s)")
                 if (nodes.isEmpty()) {
                     Log.w(TAG, "No connected nodes for command: $command")
-                    runOnUiThread { binding.tvStatus.text = "No phone connected" }
+                    showSendFailure("No phone connected")
                     return@launch
                 }
                 val mc = messageClient ?: run {
                     Log.e(TAG, "MessageClient is null")
-                    runOnUiThread { binding.tvStatus.text = "API not available" }
+                    showSendFailure("API not available")
                     return@launch
                 }
                 for (node in nodes) {
@@ -557,7 +563,7 @@ private val SHUTTER_KEYCODES = setOf(
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to send command: $command", e)
-                runOnUiThread { binding.tvStatus.text = "Send failed" }
+                showSendFailure("Send failed")
             }
         }
     }
