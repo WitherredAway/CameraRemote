@@ -77,6 +77,10 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         // Input debugging: every key/motion event reaching the app is logged under this tag
         private const val INPUT_TAG = "CameraRemoteInput"
 
+        private val BURST_FAILED_STATUSES = setOf(
+            "camera_not_open", "shutter_not_found", "capture_failed", "service_not_enabled"
+        )
+
         // Keys that act as shutter. Galaxy Watch double pinch / Wear OS gestures and
         // accessibility "select" actions arrive as one of these when the app is focused.
         private val FOCUS_SELECT_KEYCODES = setOf(
@@ -120,6 +124,9 @@ private val SHUTTER_KEYCODES = setOf(
     private var lastPreviewUri: String? = null
     private var isRecording = false
     private var isBursting = false
+        set(value) { field = value; updateBurstButton() }
+    private var isBurstCountdown = false
+        set(value) { field = value; updateBurstButton() }
     private var wakeLock: PowerManager.WakeLock? = null
     private var recordingStartTime = 0L
     private val recordingTimerHandler = Handler(Looper.getMainLooper())
@@ -199,11 +206,23 @@ private val SHUTTER_KEYCODES = setOf(
         Log.d(TAG, "onCreate completed")
     }
 
+    private fun cancelBurst() {
+        isBursting = false
+        sendCommand("cancel_burst")
+    }
+
+    /** Burst button turns red with a cross while its countdown or a burst can be cancelled. */
+    private fun updateBurstButton() {
+        val active = isBursting || isBurstCountdown
+        binding.btnBurstTimer.setBackgroundResource(if (active) R.drawable.bg_btn_burst_cancel else R.drawable.bg_btn_burst)
+        binding.btnBurstTimer.setImageResource(if (active) R.drawable.ic_burst_cancel else R.drawable.ic_burst)
+        binding.btnBurstTimer.contentDescription = if (active) "Cancel burst" else "Burst Timer"
+    }
+
     private fun triggerShutter() {
         vibrate()
         if (isBursting) {
-            isBursting = false
-            sendCommand("cancel_burst")
+            cancelBurst()
         } else {
             sendCommand("capture")
         }
@@ -294,14 +313,19 @@ private val SHUTTER_KEYCODES = setOf(
         // Burst Timer button: countdown then burst capture
         binding.btnBurstTimer.setOnClickListener {
             vibrate()
-            if (isCountdownActive) {
-                // Cancel active countdown
-                countdownTimer?.cancel()
-                isCountdownActive = false
-                binding.tvStatus.text = "Cancelled"
+            if (isBurstCountdown) {
+                Log.d(TAG, "Burst clicked: cancelling countdown")
+                cancelCountdown()
                 return@setOnClickListener
             }
+            if (isBursting) {
+                Log.d(TAG, "Burst clicked: cancelling burst")
+                cancelBurst()
+                return@setOnClickListener
+            }
+            countdownTimer?.cancel()
             isCountdownActive = true
+            isBurstCountdown = true
             val totalMs = timerSeconds * COUNTDOWN_TICK_MS
             countdownTimer = object : CountDownTimer(totalMs, COUNTDOWN_TICK_MS) {
                 override fun onTick(millisUntilFinished: Long) {
@@ -311,6 +335,8 @@ private val SHUTTER_KEYCODES = setOf(
                 }
                 override fun onFinish() {
                     isCountdownActive = false
+                    isBurstCountdown = false
+                    isBursting = true
                     sendCommand("burst_capture")
                     runOnUiThread { binding.tvStatus.text = "Burst!" }
                     vibrate()
@@ -338,8 +364,7 @@ private val SHUTTER_KEYCODES = setOf(
             vibrate()
             if (isBursting) {
                 Log.d(TAG, "Shutter clicked: cancelling burst")
-                isBursting = false
-                sendCommand("cancel_burst")
+                cancelBurst()
             } else {
                 Log.d(TAG, "Shutter clicked: capture")
                 sendCommand("capture")
@@ -400,6 +425,7 @@ private val SHUTTER_KEYCODES = setOf(
 
     private fun startCountdown() {
         countdownTimer?.cancel()
+        isBurstCountdown = false
         isCountdownActive = true
         binding.tvStatus.text = "$timerSeconds"
         countdownTimer = object : CountDownTimer(timerSeconds * COUNTDOWN_TICK_MS, COUNTDOWN_TICK_MS) {
@@ -425,6 +451,7 @@ private val SHUTTER_KEYCODES = setOf(
         countdownTimer?.cancel()
         countdownTimer = null
         isCountdownActive = false
+        isBurstCountdown = false
         binding.tvStatus.text = "Cancelled"
     }
 
@@ -595,6 +622,8 @@ private val SHUTTER_KEYCODES = setOf(
     }
 
     private fun formatStatus(status: String): String {
+        // Phone couldn't run the burst; reset so the burst button doesn't stay in cancel mode
+        if (status in BURST_FAILED_STATUSES) isBursting = false
         return when (status) {
             "camera_opened" -> "Camera ready"
             "captured" -> "Captured!"
