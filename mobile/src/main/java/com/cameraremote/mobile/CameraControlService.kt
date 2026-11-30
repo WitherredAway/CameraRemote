@@ -133,6 +133,7 @@ class CameraControlService : AccessibilityService() {
     )
     private val stopRecordingDescriptions = listOf("stop recording", "stop video")
     private val startRecordingDescriptions = listOf("start recording", "record video")
+    private val recordingTimeLabels = listOf("recording time")
     private val pauseLabels = listOf("pause", "pause recording")
     private val resumeLabels = listOf("resume", "resume recording")
     // Samsung's still button while recording is "Capture"
@@ -619,6 +620,8 @@ class CameraControlService : AccessibilityService() {
             hasNodeWithText(root, stopRecordingDescriptions) ->
                 if (hasNodeWithText(root, resumeLabels)) CameraScreen.PAUSED else CameraScreen.RECORDING
             hasNodeWithText(root, startRecordingDescriptions) -> CameraScreen.VIDEO
+            // A recording timer with no stop button is a start/stop animation, and its "Capture" isn't a shutter
+            hasNodeWithText(root, recordingTimeLabels) -> null
             // Apps without those labels: a record button and no shutter means video
             hasNodeWithText(root, recordDescriptions) && !hasNodeWithText(root, shutterDescriptions) ->
                 CameraScreen.VIDEO
