@@ -736,6 +736,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
             // Handle recording state
             if (status == "recording_started") {
+                // A burst or preview sent while the camera was in video turns into a recording
+                isBursting = false
                 isRecording = true
                 recordingStartTime = System.currentTimeMillis()
                 runOnUiThread {
@@ -747,6 +749,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
                 return
             }
             if (status == "recording_stopped") {
+                isBursting = false
                 isRecording = false
                 recordingTimerHandler.removeCallbacks(recordingTimerRunnable)
                 runOnUiThread {

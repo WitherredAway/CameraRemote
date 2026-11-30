@@ -299,11 +299,11 @@ class CameraControlService : AccessibilityService() {
             "open_gallery" -> openGallery()
             "burst_capture" -> {
                 burstCancelled = false
-                withCameraOpen { burstCapture() }
+                withCameraOpen { inPhotoModeOrShutter { burstCapture() } }
             }
             "cancel_burst" -> cancelBurst()
             "capture_timer" -> captureWithTimer()
-            "preview_capture" -> withCameraOpen { previewCapture() }
+            "preview_capture" -> withCameraOpen { inPhotoModeOrShutter { previewCapture() } }
             else -> {
                 Log.w(TAG, "Unknown command: $command")
                 sendStatusToWatch("unknown_command")
@@ -591,6 +591,11 @@ class CameraControlService : AccessibilityService() {
         }
         Log.d(TAG, "switchToPhotoMode: no photo mode button found")
         return false
+    }
+
+    /** Burst and preview only work on photos, so in video they fall back to a plain shutter press. */
+    private fun inPhotoModeOrShutter(photoAction: () -> Unit) {
+        if (isInVideoMode()) doCapture() else photoAction()
     }
 
     private fun doCapture() {
