@@ -218,6 +218,8 @@ class CameraControlService : AccessibilityService() {
         root.recycle()
         lastScreen = screen
         Log.d(TAG, "Camera screen is now $screen")
+        // Hand-made changes like a pause otherwise never show up in exported logs
+        captureUiDump("screen is now $screen")
         isRecording = screen.isRecording
         sendStatusToWatch(
             when (screen) {
