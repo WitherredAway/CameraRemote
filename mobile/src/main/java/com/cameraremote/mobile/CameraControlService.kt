@@ -234,6 +234,25 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun openVideoCamera() {
+        // Camera already open: switch mode in-app. Re-sending the VIDEO_CAMERA intent
+        // just brings some camera apps (e.g. Samsung on One UI 9) back in photo mode.
+        val root = rootInActiveWindow
+        val cameraOpen = root != null && isCameraAppInForeground(root)
+        root?.recycle()
+        if (cameraOpen) {
+            Log.d(TAG, "openVideoCamera: camera already open, switching to video mode in-app")
+            if (isInVideoMode()) {
+                Log.d(TAG, "openVideoCamera: already in video mode")
+                sendStatusToWatch("video_camera_opened")
+            } else if (clickExactLabel(videoModeLabels)) {
+                sendStatusToWatch("video_camera_opened")
+            } else {
+                Log.w(TAG, "openVideoCamera: no video mode tab found")
+                captureUiDump("video mode tab not found")
+                sendStatusToWatch("video_open_failed")
+            }
+            return
+        }
         try {
             val intent = Intent(MediaStore.INTENT_ACTION_VIDEO_CAMERA).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -267,9 +286,9 @@ class CameraControlService : AccessibilityService() {
     }
 
     /**
-     * Click the first visible node whose content description or text exactly matches
-     * one of [labels] (case-insensitive). Exact matching avoids hitting things like
-     * "Video size" settings when looking for the "Video" mode tab.
+     * Click the first visible node whose content description or text matches one of
+     * [labels] (case-insensitive): exactly, or followed by a separator like "Video, tab 3 of 6".
+     * This avoids hitting things like "Video size" when looking for the "Video" mode tab.
      */
     private fun clickExactLabel(labels: List<String>): Boolean {
         val rootNode = rootInActiveWindow ?: return false
@@ -280,7 +299,7 @@ class CameraControlService : AccessibilityService() {
                     if (!node.isVisibleToUser) continue
                     val desc = node.contentDescription?.toString()?.trim()?.lowercase() ?: ""
                     val text = node.text?.toString()?.trim()?.lowercase() ?: ""
-                    if (desc == label || text == label) {
+                    if (matchesLabel(desc, label) || matchesLabel(text, label)) {
                         val bounds = android.graphics.Rect()
                         node.getBoundsInScreen(bounds)
                         Log.d(TAG, "clickExactLabel: matched '$label' (desc='$desc' text='$text' id=${node.viewIdResourceName}) at $bounds")
@@ -294,6 +313,9 @@ class CameraControlService : AccessibilityService() {
             rootNode.recycle()
         }
     }
+
+    private fun matchesLabel(value: String, label: String): Boolean =
+        value == label || (value.startsWith(label) && value.getOrNull(label.length) in listOf(',', ';', '.', '('))
 
     /**
      * Snapshot every labelled node on the current screen (package, view id, description,
