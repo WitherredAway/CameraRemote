@@ -13,7 +13,6 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
-import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -63,7 +62,6 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private const val KEY_HAPTIC_DURATION = "haptic_duration_ms"
         private const val KEY_TIMER_SECONDS = "default_timer_seconds"
         private const val KEY_VIBRATE_COUNTDOWN = "vibrate_on_countdown"
-        private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
 
         // Message/Data paths
         private const val PATH_COMMAND = "/camera_remote"
@@ -74,38 +72,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         // Zoom
         private const val ZOOM_INTERVAL_MS = 200L
 
-        // Input debugging: every key/motion event reaching the app is logged under this tag
-        private const val INPUT_TAG = "CameraRemoteInput"
-
         private val BURST_FAILED_STATUSES = setOf(
             "camera_not_open", "shutter_not_found", "capture_failed", "service_not_enabled"
-        )
-
-        // Keys that act as shutter. Galaxy Watch double pinch / Wear OS gestures and
-        // accessibility "select" actions arrive as one of these when the app is focused.
-        private val FOCUS_SELECT_KEYCODES = setOf(
-    KeyEvent.KEYCODE_DPAD_CENTER,
-    KeyEvent.KEYCODE_ENTER,
-    KeyEvent.KEYCODE_NUMPAD_ENTER,
-    KeyEvent.KEYCODE_NAVIGATE_IN,
-    KeyEvent.KEYCODE_BUTTON_SELECT,
-    KeyEvent.KEYCODE_BUTTON_A,
-    KeyEvent.KEYCODE_SPACE
-)
-
-private val SHUTTER_KEYCODES = setOf(
-            KeyEvent.KEYCODE_DPAD_CENTER,
-            KeyEvent.KEYCODE_ENTER,
-            KeyEvent.KEYCODE_NUMPAD_ENTER,
-            KeyEvent.KEYCODE_NAVIGATE_IN,
-            KeyEvent.KEYCODE_BUTTON_SELECT,
-            KeyEvent.KEYCODE_BUTTON_A,
-            KeyEvent.KEYCODE_CAMERA,
-            KeyEvent.KEYCODE_SPACE,
-            KeyEvent.KEYCODE_HEADSETHOOK,
-            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-            KeyEvent.KEYCODE_MEDIA_PLAY,
-            KeyEvent.KEYCODE_MEDIA_PAUSE
         )
     }
 
@@ -123,7 +91,6 @@ private val SHUTTER_KEYCODES = setOf(
     private var isCountdownActive = false
     private var hapticDurationMs = DEFAULT_HAPTIC_DURATION_MS.toLong()
     private var vibrateOnCountdown = true
-    private var pinchShutterEnabled = true
     private var captureCount = 0
     private var lastPreviewUri: String? = null
     private var isRecording = false
@@ -204,7 +171,7 @@ private val SHUTTER_KEYCODES = setOf(
         // Back button acts as shutter
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                Log.d(INPUT_TAG, "Back pressed -> shutter")
+                Log.d(TAG, "Back pressed -> shutter")
                 triggerShutter()
             }
         })
@@ -246,37 +213,12 @@ private val SHUTTER_KEYCODES = setOf(
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        Log.d(INPUT_TAG, "Key ${KeyEvent.keyCodeToString(event.keyCode)} (${event.keyCode}) " +
-            "action=${if (event.action == KeyEvent.ACTION_DOWN) "DOWN" else if (event.action == KeyEvent.ACTION_UP) "UP" else event.action} " +
-            "repeat=${event.repeatCount} scan=${event.scanCode} source=0x${Integer.toHexString(event.source)} " +
-            "device=${event.device?.name} flags=0x${Integer.toHexString(event.flags)}")
-        // Let a focused control (other than the shutter) handle select keys itself;
-        // dedicated camera/media keys always fire the shutter
-        val focused = currentFocus
-        val focusOnOtherControl = focused != null && focused != binding.btnCapture && focused.isClickable
-        val selectKeyForFocused = focusOnOtherControl && event.keyCode in FOCUS_SELECT_KEYCODES
-        if (pinchShutterEnabled && event.keyCode in SHUTTER_KEYCODES && !selectKeyForFocused) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                Log.d(INPUT_TAG, "${KeyEvent.keyCodeToString(event.keyCode)} -> shutter")
-                triggerShutter()
-            }
-            return true
-        }
-        if (!pinchShutterEnabled && focused == binding.btnCapture && event.keyCode in SHUTTER_KEYCODES) {
-            // Otherwise the focused shutter button would click itself and capture anyway
-            return true
-        }
-        return super.dispatchKeyEvent(event)
-    }
-
     private fun loadSyncedSettings() {
         // Load from local cache first
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         hapticDurationMs = prefs.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
         timerSeconds = prefs.getInt(KEY_TIMER_SECONDS, DEFAULT_TIMER_SECONDS)
         vibrateOnCountdown = prefs.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
-        pinchShutterEnabled = prefs.getBoolean(KEY_PINCH_SHUTTER, true)
 
         // Then try to load latest from DataClient
         try {
@@ -298,9 +240,8 @@ private val SHUTTER_KEYCODES = setOf(
         hapticDurationMs = dataMap.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
         timerSeconds = dataMap.getInt(KEY_TIMER_SECONDS, DEFAULT_TIMER_SECONDS)
         vibrateOnCountdown = dataMap.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
-        pinchShutterEnabled = dataMap.getBoolean(KEY_PINCH_SHUTTER, true)
         saveSettingsLocally()
-        Log.d(TAG, "$source: haptic=${hapticDurationMs}ms, timer=${timerSeconds}s, vibrateCountdown=$vibrateOnCountdown, pinchShutter=$pinchShutterEnabled")
+        Log.d(TAG, "$source: haptic=${hapticDurationMs}ms, timer=${timerSeconds}s, vibrateCountdown=$vibrateOnCountdown")
     }
 
     private fun saveSettingsLocally() {
@@ -308,7 +249,6 @@ private val SHUTTER_KEYCODES = setOf(
             .putInt(KEY_HAPTIC_DURATION, hapticDurationMs.toInt())
             .putInt(KEY_TIMER_SECONDS, timerSeconds)
             .putBoolean(KEY_VIBRATE_COUNTDOWN, vibrateOnCountdown)
-            .putBoolean(KEY_PINCH_SHUTTER, pinchShutterEnabled)
             .apply()
     }
 
@@ -799,7 +739,6 @@ private val SHUTTER_KEYCODES = setOf(
             vibrate()
             return true
         }
-        Log.d(INPUT_TAG, "Motion ${MotionEvent.actionToString(event.action)} source=0x${Integer.toHexString(event.source)} device=${event.device?.name}")
         return super.onGenericMotionEvent(event)
     }
 
