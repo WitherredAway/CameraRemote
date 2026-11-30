@@ -174,6 +174,7 @@ class PinchCalibrationActivity : AppCompatActivity() {
 
             override fun onFinish() {
                 stopAll()
+                picker.flush()?.let { movement.add(it) }
                 finishCalibration()
             }
         }.start()
