@@ -286,7 +286,7 @@ class CameraControlService : AccessibilityService() {
     /**
      * If a camera is already open, switch photo/video mode via its mode tab instead of
      * re-sending the launch intent, which relaunches the app (and on Samsung One UI 9
-     * lands back in photo mode). Returns false when no camera is open.
+     * lands back in photo mode). Returns false when the caller should launch the camera.
      */
     private fun switchModeInApp(toVideo: Boolean): Boolean {
         val root = rootInActiveWindow
@@ -295,17 +295,21 @@ class CameraControlService : AccessibilityService() {
         if (!cameraOpen) return false
         val mode = if (toVideo) "video" else "photo"
         Log.d(TAG, "switchModeInApp: camera already open, switching to $mode mode")
-        val inVideo = isInVideoMode()
-        // Photo tab is tapped even outside video mode so e.g. Portrait goes back to Photo
-        val switched = (toVideo && inVideo) ||
-            clickExactLabel(if (toVideo) videoModeLabels else photoModeLabels) ||
-            inVideo == toVideo
-        if (switched) {
-            sendStatusToWatch(if (toVideo) "video_camera_opened" else "camera_opened")
+        if (!toVideo) {
+            // Tapped even outside video mode so e.g. Portrait goes back to Photo
+            if (clickExactLabel(photoModeLabels)) {
+                sendStatusToWatch("camera_opened")
+                return true
+            }
+            Log.d(TAG, "switchModeInApp: no photo tab found, relaunching camera instead")
+            return false
+        }
+        if (isInVideoMode() || clickExactLabel(videoModeLabels)) {
+            sendStatusToWatch("video_camera_opened")
         } else {
-            Log.w(TAG, "switchModeInApp: no $mode mode tab found")
-            captureUiDump("$mode mode tab not found")
-            sendStatusToWatch(if (toVideo) "video_open_failed" else "camera_open_failed")
+            Log.w(TAG, "switchModeInApp: no video mode tab found")
+            captureUiDump("video mode tab not found")
+            sendStatusToWatch("video_open_failed")
         }
         return true
     }
