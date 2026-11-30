@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
@@ -1161,6 +1162,14 @@ class CameraControlService : AccessibilityService() {
         }
     }
 
+    private fun imageOrientation(id: Long): Int {
+        val cursor = contentResolver.query(
+            ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id),
+            arrayOf(MediaStore.Images.ImageColumns.ORIENTATION), null, null, null
+        ) ?: return 0
+        return cursor.use { if (it.moveToFirst()) it.getInt(0) else 0 }
+    }
+
     private fun sendPreviewToWatch(id: Long) {
         try {
             val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
@@ -1177,12 +1186,12 @@ class CameraControlService : AccessibilityService() {
             }
             val maxDim = maxOf(bitmap.width, bitmap.height)
             val scale = PREVIEW_MAX_DIMENSION / maxDim
-            val resized = Bitmap.createScaledBitmap(
-                bitmap,
-                (bitmap.width * scale).toInt(),
-                (bitmap.height * scale).toInt(),
-                true
-            )
+            // BitmapFactory ignores EXIF orientation, so apply it from MediaStore
+            val matrix = Matrix().apply {
+                postScale(scale, scale)
+                postRotate(imageOrientation(id).toFloat())
+            }
+            val resized = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
 
             val baos = ByteArrayOutputStream()
             resized.compress(Bitmap.CompressFormat.JPEG, PREVIEW_JPEG_QUALITY, baos)
