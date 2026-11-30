@@ -39,6 +39,9 @@ class CameraControlService : AccessibilityService() {
 
         private const val UI_DUMP_TAG = "CameraUIDump"
         private const val UI_DUMP_AFTER_COMMAND_DELAY_MS = 1200L
+        // Camera screens change constantly, so mode checks are batched to at most 2 a second
+        private const val SCREEN_CHECK_DELAY_MS = 500L
+        private const val SECONDS_PER_MINUTE = 60
         private const val MAX_UI_DUMPS = 10
         private val uiDumps = ArrayDeque<String>()
 
@@ -163,21 +166,72 @@ class CameraControlService : AccessibilityService() {
     }
 
     private var lastCameraDetected = false
+    private var cameraPackage: String? = null
+    private var lastScreen: CameraScreen? = null
+    private var screenCheckPending = false
+    private val screenCheck = Runnable { reportScreenChange() }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         // Detect when camera app opens/closes and notify watch
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val root = rootInActiveWindow ?: return
             val isCameraApp = isCameraAppInForeground(root)
+            val pkg = root.packageName?.toString()
             root.recycle()
             if (isCameraApp && !lastCameraDetected) {
                 lastCameraDetected = true
+                cameraPackage = pkg
                 sendStatusToWatch("camera_detected")
                 handler.postDelayed({ captureUiDump("camera detected") }, UI_DUMP_AFTER_COMMAND_DELAY_MS)
             } else if (!isCameraApp && lastCameraDetected) {
                 lastCameraDetected = false
+                cameraPackage = null
+                lastScreen = null
             }
         }
+        if (lastCameraDetected && event?.packageName?.toString() == cameraPackage && !screenCheckPending) {
+            screenCheckPending = true
+            handler.postDelayed(screenCheck, SCREEN_CHECK_DELAY_MS)
+        }
+    }
+
+    /** Tells the watch when the camera's mode changes, including changes made on the phone. */
+    private fun reportScreenChange() {
+        screenCheckPending = false
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() != cameraPackage) {
+            root.recycle()
+            return
+        }
+        val screen = readCameraScreen(root)
+        if (screen == null || screen == lastScreen) {
+            root.recycle()
+            return
+        }
+        val elapsed = if (screen == CameraScreen.RECORDING) recordingElapsedSeconds(root) else 0
+        root.recycle()
+        lastScreen = screen
+        Log.d(TAG, "Camera screen is now $screen")
+        isRecording = screen == CameraScreen.RECORDING
+        sendStatusToWatch(
+            when (screen) {
+                CameraScreen.PHOTO -> "mode_photo"
+                CameraScreen.VIDEO -> "mode_video"
+                CameraScreen.RECORDING -> "mode_recording:$elapsed"
+            }
+        )
+    }
+
+    /** Reads an on-screen recording clock like 00:01:07 or 01:07, 0 when there isn't one. */
+    private fun recordingElapsedSeconds(root: AccessibilityNodeInfo): Int {
+        val clock = Regex("""^\d{1,2}(:\d{2}){1,2}$""")
+        val nodes = findAllNodes(root)
+        val seconds = nodes.firstNotNullOfOrNull { node ->
+            node.text?.toString()?.trim()?.takeIf { clock.matches(it) }
+                ?.split(':')?.fold(0) { total, part -> total * SECONDS_PER_MINUTE + part.toInt() }
+        }
+        recycleNodes(nodes)
+        return seconds ?: 0
     }
 
     override fun onInterrupt() {
@@ -518,7 +572,6 @@ class CameraControlService : AccessibilityService() {
             else -> CameraScreen.PHOTO
         }
         if (existingRoot == null) root.recycle()
-        Log.d(TAG, "readCameraScreen: $screen")
         return screen
     }
 
@@ -541,7 +594,9 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun doCapture() {
-        when (readCameraScreen()) {
+        val screen = readCameraScreen()
+        Log.d(TAG, "doCapture: screen=$screen")
+        when (screen) {
             CameraScreen.RECORDING -> if (findAndClickButton(stopRecordingDescriptions)) {
                 isRecording = false
                 sendStatusToWatch("recording_stopped")
