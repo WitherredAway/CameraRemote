@@ -74,6 +74,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private const val VIDEO_SNAP = "Video snap"
         private const val WHILE_RECORDING = "While recording"
         private const val PHONE_MODE_PREFIX = "mode_"
+        private const val PHONE_FLASH_PREFIX = "phone_flash_"
         private val RECORDING_ENDED_STATUSES = setOf("camera_opened", "photo_mode", "gallery_opened")
 
         // Message/Data paths
@@ -748,6 +749,11 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         if (messageEvent.path == PATH_STATUS) {
             val status = String(messageEvent.data)
             Log.d(TAG, "Status received from phone: $status")
+            // Flash changed by hand on the phone: just recolor the button, quietly
+            if (status.startsWith(PHONE_FLASH_PREFIX)) {
+                runOnUiThread { flashOn = status == "${PHONE_FLASH_PREFIX}on" }
+                return
+            }
             if (status.startsWith(PHONE_MODE_PREFIX)) {
                 followPhoneMode(status.removePrefix(PHONE_MODE_PREFIX))
                 return
