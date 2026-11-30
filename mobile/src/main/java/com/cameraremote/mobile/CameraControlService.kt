@@ -87,6 +87,7 @@ class CameraControlService : AccessibilityService() {
         private const val PREVIEW_POLL_MS = 500L
         private const val PREVIEW_TIMEOUT_MS = 8000L
         private const val MS_PER_SECOND = 1000L
+        private const val TILE_TIMER_SECONDS = 3L
         private const val BURST_CAPTURE_INTERVAL_MS = 500L
         private const val BURST_CAPTURE_FLASH_INTERVAL_MS = 900L
         private const val BURST_SHUTTER_RETRY_DELAY_MS = 100L
@@ -1305,10 +1306,10 @@ class CameraControlService : AccessibilityService() {
         }
     }
 
+    /** The tile's timer button. The remote's timer runs on the watch. */
     private fun captureWithTimer() {
-        val timerSec = settings.getDefaultTimerSeconds()
-        sendStatusToWatch("timer_${timerSec}s")
-        handler.postDelayed({ capture() }, timerSec * 1000L)
+        sendStatusToWatch("timer_${TILE_TIMER_SECONDS}s")
+        handler.postDelayed({ capture() }, TILE_TIMER_SECONDS * MS_PER_SECOND)
     }
 
     private fun createNotificationChannel() {

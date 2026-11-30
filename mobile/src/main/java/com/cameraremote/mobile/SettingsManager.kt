@@ -25,11 +25,9 @@ class SettingsManager(context: Context) {
 
         // Watch
         private const val KEY_HAPTIC_DURATION = "haptic_duration_ms"
-        private const val KEY_DEFAULT_TIMER_SECONDS = "default_timer_seconds"
         private const val KEY_VIBRATE_ON_COUNTDOWN = "vibrate_on_countdown"
         private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
         private const val KEY_PINCH_SENSITIVITY = "pinch_sensitivity"
-        private const val KEY_PINCH_USES_TIMER = "pinch_uses_timer"
 
         // Default values
         private const val DEFAULT_CAMERA_LAUNCH_DELAY_MS = 1500
@@ -38,7 +36,6 @@ class SettingsManager(context: Context) {
         private const val DEFAULT_GESTURE_TAP_DURATION_MS = 50
         private const val DEFAULT_FLASH_SUBMENU_DELAY_MS = 300
         private const val DEFAULT_HAPTIC_DURATION_MS = 30
-        private const val DEFAULT_TIMER_SECONDS = 3
     }
 
     private val appContext = context.applicationContext
@@ -50,11 +47,9 @@ class SettingsManager(context: Context) {
         try {
             val putReq = PutDataMapRequest.create(WEARABLE_SETTINGS_PATH).apply {
                 dataMap.putInt(KEY_HAPTIC_DURATION, getHapticDurationMs())
-                dataMap.putInt(KEY_DEFAULT_TIMER_SECONDS, getDefaultTimerSeconds())
                 dataMap.putBoolean(KEY_VIBRATE_ON_COUNTDOWN, isVibrateOnCountdownEnabled())
                 dataMap.putBoolean(KEY_PINCH_SHUTTER, isPinchShutterEnabled())
                 dataMap.putInt(KEY_PINCH_SENSITIVITY, getPinchSensitivity())
-                dataMap.putBoolean(KEY_PINCH_USES_TIMER, isPinchUsesTimer())
                 dataMap.putLong(KEY_TIMESTAMP, System.currentTimeMillis())
             }
             Wearable.getDataClient(appContext)
@@ -76,11 +71,9 @@ class SettingsManager(context: Context) {
         KEY_GESTURE_TAP_DURATION to getGestureTapDurationMs(),
         KEY_FLASH_SUBMENU_DELAY to getFlashSubmenuDelayMs(),
         KEY_HAPTIC_DURATION to getHapticDurationMs(),
-        KEY_DEFAULT_TIMER_SECONDS to getDefaultTimerSeconds(),
         KEY_VIBRATE_ON_COUNTDOWN to isVibrateOnCountdownEnabled(),
         KEY_PINCH_SHUTTER to isPinchShutterEnabled(),
-        KEY_PINCH_SENSITIVITY to getPinchSensitivity(),
-        KEY_PINCH_USES_TIMER to isPinchUsesTimer()
+        KEY_PINCH_SENSITIVITY to getPinchSensitivity()
     )
 
     // --- Auto-Open Camera ---
@@ -147,14 +140,6 @@ class SettingsManager(context: Context) {
         prefs.edit().putInt(KEY_HAPTIC_DURATION, durationMs).apply()
     }
 
-    // --- Default Timer ---
-
-    fun getDefaultTimerSeconds(): Int = prefs.getInt(KEY_DEFAULT_TIMER_SECONDS, DEFAULT_TIMER_SECONDS)
-
-    fun setDefaultTimerSeconds(seconds: Int) {
-        prefs.edit().putInt(KEY_DEFAULT_TIMER_SECONDS, seconds).apply()
-    }
-
     // --- Vibrate on Countdown ---
 
     fun isVibrateOnCountdownEnabled(): Boolean = prefs.getBoolean(KEY_VIBRATE_ON_COUNTDOWN, true)
@@ -175,12 +160,5 @@ class SettingsManager(context: Context) {
 
     fun setPinchSensitivity(sensitivity: Int) {
         prefs.edit().putInt(KEY_PINCH_SENSITIVITY, sensitivity).apply()
-    }
-
-    /** A double pinch starts the timer (so a misfire can be cancelled) instead of firing the shutter. */
-    fun isPinchUsesTimer(): Boolean = prefs.getBoolean(KEY_PINCH_USES_TIMER, true)
-
-    fun setPinchUsesTimer(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_PINCH_USES_TIMER, enabled).apply()
     }
 }
