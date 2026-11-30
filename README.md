@@ -30,7 +30,7 @@ Tap your thumb and index finger together twice on your watch hand, and the phone
   <tr>
     <td align="center">Ready, pinch on</td>
     <td align="center">Countdown, tap × to cancel</td>
-    <td align="center">Recording, mini shutter for stills</td>
+    <td align="center">Recording, with snap and pause</td>
   </tr>
 </table>
 
@@ -63,6 +63,7 @@ Perfect for group photos, tripod shots, vlogging, or any time your phone is out 
 - **Record** — start and stop from the shutter, with a live rec timer
 - **Follows the phone** — switch modes or start recording on the phone, and the watch keeps up
 - **Video snap** — the preview slot becomes a mini shutter for stills while recording
+- **Pause** — the burst slot pauses and resumes while recording, and the rec timer waits
 
 ### Watch
 - **Round layout** — pastel buttons around a big shutter, made for round screens

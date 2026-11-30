@@ -50,6 +50,9 @@ def watch(state, scale=2, case=True):
         r = size / 2
         if st == 'snap':
             s.append(shutter_bg(x, y, r)); continue
+        if st == 'pause':
+            s.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{c("btn_video")}"/>')
+            s.append(icon('ic_pause', min(24, size - 2 * pad))(x, y)); continue
         if st == 'snapoff':
             s.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{c("btn_disabled")}"/>'); continue
         fill = {'on': c(ON[b]), 'off': c('btn_off'), 'disabled': c('btn_disabled')}[st]
@@ -80,7 +83,7 @@ def watch(state, scale=2, case=True):
 SCREENS = {
     'remote-photo': dict(pinch='on', status='Ready'),
     'remote-countdown': dict(pinch='on', timer='on', timer_badge='3', shutter='cancel', status='2'),
-    'remote-recording': dict(pinch='on', flash='on', burst='disabled', preview='snap', shutter='stop', status='\u25CF REC 00:12'),
+    'remote-recording': dict(pinch='on', flash='on', burst='pause', preview='snap', shutter='stop', status='\u25CF REC 00:12'),
 }
 def render(name, svg, w, h):
     html = f'<html><body style="margin:0;background:transparent">{svg}</body></html>'
