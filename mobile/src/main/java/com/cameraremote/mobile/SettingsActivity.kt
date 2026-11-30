@@ -56,6 +56,7 @@ class SettingsActivity : AppCompatActivity() {
         // Watch section
         val hapticDurationInput = findViewById<EditText>(R.id.hapticDurationInput)
         val vibrateCountdownSwitch = findViewById<SwitchMaterial>(R.id.vibrateCountdownSwitch)
+        val beepCountdownSwitch = findViewById<SwitchMaterial>(R.id.beepCountdownSwitch)
         val pinchSensitivityInput = findViewById<EditText>(R.id.pinchSensitivityInput)
 
         val saveButton = findViewById<MaterialButton>(R.id.saveSettingsButton)
@@ -72,12 +73,13 @@ class SettingsActivity : AppCompatActivity() {
         // Load current values - Watch
         hapticDurationInput.setText(settings.getHapticDurationMs().toString())
         vibrateCountdownSwitch.isChecked = settings.isVibrateOnCountdownEnabled()
+        beepCountdownSwitch.isChecked = settings.isBeepOnCountdownEnabled()
         pinchSensitivityInput.setText(settings.getPinchSensitivity().toString())
 
         // Show save button when any setting changes
         val showSave = { saveButton.visibility = android.view.View.VISIBLE }
 
-        val switches = listOf(autoOpenCameraSwitch, shutterFallbackSwitch, vibrateCountdownSwitch)
+        val switches = listOf(autoOpenCameraSwitch, shutterFallbackSwitch, vibrateCountdownSwitch, beepCountdownSwitch)
         for (sw in switches) {
             sw.setOnCheckedChangeListener { _, _ -> showSave() }
         }
@@ -155,6 +157,7 @@ class SettingsActivity : AppCompatActivity() {
             settings.setFlashSubmenuDelayMs(flashDelay)
             settings.setHapticDurationMs(hapticDur)
             settings.setVibrateOnCountdownEnabled(vibrateCountdownSwitch.isChecked)
+            settings.setBeepOnCountdownEnabled(beepCountdownSwitch.isChecked)
             settings.setPinchSensitivity(pinchSensitivity)
 
             // Sync watch settings via Wearable Data Layer

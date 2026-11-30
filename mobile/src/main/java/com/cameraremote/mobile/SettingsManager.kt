@@ -26,6 +26,7 @@ class SettingsManager(context: Context) {
         // Watch
         private const val KEY_HAPTIC_DURATION = "haptic_duration_ms"
         private const val KEY_VIBRATE_ON_COUNTDOWN = "vibrate_on_countdown"
+        private const val KEY_BEEP_ON_COUNTDOWN = "beep_on_countdown"
         private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
         private const val KEY_PINCH_SENSITIVITY = "pinch_sensitivity"
 
@@ -48,6 +49,7 @@ class SettingsManager(context: Context) {
             val putReq = PutDataMapRequest.create(WEARABLE_SETTINGS_PATH).apply {
                 dataMap.putInt(KEY_HAPTIC_DURATION, getHapticDurationMs())
                 dataMap.putBoolean(KEY_VIBRATE_ON_COUNTDOWN, isVibrateOnCountdownEnabled())
+                dataMap.putBoolean(KEY_BEEP_ON_COUNTDOWN, isBeepOnCountdownEnabled())
                 dataMap.putBoolean(KEY_PINCH_SHUTTER, isPinchShutterEnabled())
                 dataMap.putInt(KEY_PINCH_SENSITIVITY, getPinchSensitivity())
                 dataMap.putLong(KEY_TIMESTAMP, System.currentTimeMillis())
@@ -72,6 +74,7 @@ class SettingsManager(context: Context) {
         KEY_FLASH_SUBMENU_DELAY to getFlashSubmenuDelayMs(),
         KEY_HAPTIC_DURATION to getHapticDurationMs(),
         KEY_VIBRATE_ON_COUNTDOWN to isVibrateOnCountdownEnabled(),
+        KEY_BEEP_ON_COUNTDOWN to isBeepOnCountdownEnabled(),
         KEY_PINCH_SHUTTER to isPinchShutterEnabled(),
         KEY_PINCH_SENSITIVITY to getPinchSensitivity()
     )
@@ -146,6 +149,12 @@ class SettingsManager(context: Context) {
 
     fun setVibrateOnCountdownEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_VIBRATE_ON_COUNTDOWN, enabled).apply()
+    }
+
+    fun isBeepOnCountdownEnabled(): Boolean = prefs.getBoolean(KEY_BEEP_ON_COUNTDOWN, true)
+
+    fun setBeepOnCountdownEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BEEP_ON_COUNTDOWN, enabled).apply()
     }
 
     // --- Double Pinch to Capture ---

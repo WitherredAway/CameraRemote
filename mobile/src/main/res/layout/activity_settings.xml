@@ -158,6 +158,17 @@
 
     <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="14dp" android:background="?colorOutlineVariant" android:alpha="0.3" />
 
+    <!-- Beep on Countdown -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Beep on Countdown" android:textSize="15sp" android:textColor="?colorOnSurface" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="Beep loudly from the watch each second during timer countdown. Follows the watch's alarm volume" android:textSize="12sp" android:textColor="?colorOutline" />
+        </LinearLayout>
+        <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/beepCountdownSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    </LinearLayout>
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="14dp" android:background="?colorOutlineVariant" android:alpha="0.3" />
+
     <!-- Pinch Sensitivity -->
     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Pinch Sensitivity" android:textSize="15sp" android:textColor="?colorOnSurface" />
     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="Turn double pinch on or off with the pinch button on the watch, and calibrate it from ? there. -2 to 2. Higher catches softer pinches but may misfire more" android:textSize="12sp" android:textColor="?colorOutline" />
