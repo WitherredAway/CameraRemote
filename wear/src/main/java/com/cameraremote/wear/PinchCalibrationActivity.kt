@@ -21,7 +21,7 @@ class PinchCalibrationActivity : AppCompatActivity() {
     private companion object {
         const val TAG = "PinchCalibration"
         const val PINCH_TIMEOUT_MS = 45_000L
-        const val MOVEMENT_MS = 10_000L
+        const val MOVEMENT_MS = 15_000L
         const val TICK_MS = 1000L
         const val TEST_BUZZ_MS = 40L
         // Touching the screen or turning the bezel jolts the watch, so recording skips that long after
@@ -191,8 +191,14 @@ class PinchCalibrationActivity : AppCompatActivity() {
     private fun showMovementIntro() {
         show(
             "Step 2 of 3", "Move normally, don't pinch",
-            "For 10 seconds, move your arm the way you do while using the remote: raise and lower the watch, turn your wrist, point it at the phone.\n\n" +
-                "Don't pinch. Tap Start, then begin moving.",
+            "For ${MOVEMENT_MS / 1000} seconds, without pinching, do each of these a few times:\n" +
+                "\u2022 Open and close your fist\n" +
+                "\u2022 Raise the watch to look at it, then lower it\n" +
+                "\u2022 Turn your wrist\n" +
+                "\u2022 Swing your arm like you're walking\n" +
+                "\u2022 Point the watch at the phone\n" +
+                "\u2022 Tap the watch case or strap, not the screen\n\n" +
+                "Tap Start, then begin.",
             "Start", ::startMovementRecording
         )
     }
