@@ -367,7 +367,7 @@ class MainActivity : AppCompatActivity() {
                         var watchLogcat = "(Watch did not respond within timeout)"
                         val listener = com.google.android.gms.wearable.MessageClient.OnMessageReceivedListener { messageEvent ->
                             if (messageEvent.path == "/logcat_response") {
-                                watchLogcat = String(messageEvent.data, Charsets.UTF_8)
+                                watchLogcat = decodeWatchLogcat(messageEvent.data)
                                 latch.countDown()
                             }
                         }
@@ -444,5 +444,12 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "No camera app found", Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    /** The watch gzips its logs to fit more lines in one message; older watch apps send plain text. */
+    private fun decodeWatchLogcat(data: ByteArray): String {
+        val gzipped = data.size >= 2 && data[0] == 0x1f.toByte() && data[1] == 0x8b.toByte()
+        if (!gzipped) return String(data, Charsets.UTF_8)
+        return java.util.zip.GZIPInputStream(data.inputStream()).bufferedReader(Charsets.UTF_8).use { it.readText() }
     }
 }
