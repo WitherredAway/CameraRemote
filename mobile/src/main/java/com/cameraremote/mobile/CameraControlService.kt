@@ -133,6 +133,8 @@ class CameraControlService : AccessibilityService() {
     )
     private val stopRecordingDescriptions = listOf("stop recording", "stop video")
     private val startRecordingDescriptions = listOf("start recording", "record video")
+    private val pauseLabels = listOf("pause", "pause recording")
+    private val resumeLabels = listOf("resume", "resume recording")
     // Samsung's still button while recording is "Capture"
     private val snapshotLabels = listOf("capture", "snapshot", "take snapshot")
     private val switchCameraDescriptions = listOf(
@@ -212,16 +214,17 @@ class CameraControlService : AccessibilityService() {
             root.recycle()
             return
         }
-        val elapsed = if (screen == CameraScreen.RECORDING) recordingElapsedSeconds(root) else 0
+        val elapsed = if (screen.isRecording) recordingElapsedSeconds(root) else 0
         root.recycle()
         lastScreen = screen
         Log.d(TAG, "Camera screen is now $screen")
-        isRecording = screen == CameraScreen.RECORDING
+        isRecording = screen.isRecording
         sendStatusToWatch(
             when (screen) {
                 CameraScreen.PHOTO -> "mode_photo"
                 CameraScreen.VIDEO -> "mode_video"
                 CameraScreen.RECORDING -> "mode_recording:$elapsed"
+                CameraScreen.PAUSED -> "mode_paused:$elapsed"
             }
         )
     }
@@ -318,6 +321,7 @@ class CameraControlService : AccessibilityService() {
             "open_camera" -> openCamera()
             "capture" -> capture()
             "video_snap" -> requireCameraOpen { videoSnap() }
+            "toggle_pause" -> requireCameraOpen { togglePause() }
             "open_video" -> openVideoCamera()
             "switch_camera" -> requireCameraOpen { switchCamera() }
             "toggle_flash" -> requireCameraOpen { toggleFlash() }
@@ -574,7 +578,11 @@ class CameraControlService : AccessibilityService() {
         }
     }
 
-    private enum class CameraScreen { PHOTO, VIDEO, RECORDING }
+    private enum class CameraScreen {
+        PHOTO, VIDEO, RECORDING, PAUSED;
+
+        val isRecording get() = this == RECORDING || this == PAUSED
+    }
 
     private fun hasNodeWithText(root: AccessibilityNodeInfo, labels: List<String>): Boolean =
         labels.any { label ->
@@ -591,7 +599,8 @@ class CameraControlService : AccessibilityService() {
     private fun readCameraScreen(existingRoot: AccessibilityNodeInfo? = null): CameraScreen? {
         val root = existingRoot ?: rootInActiveWindow ?: return null
         val screen = when {
-            hasNodeWithText(root, stopRecordingDescriptions) -> CameraScreen.RECORDING
+            hasNodeWithText(root, stopRecordingDescriptions) ->
+                if (hasNodeWithText(root, resumeLabels)) CameraScreen.PAUSED else CameraScreen.RECORDING
             hasNodeWithText(root, startRecordingDescriptions) -> CameraScreen.VIDEO
             // Apps without those labels: a record button and no shutter means video
             hasNodeWithText(root, recordDescriptions) && !hasNodeWithText(root, shutterDescriptions) ->
@@ -622,11 +631,21 @@ class CameraControlService : AccessibilityService() {
 
     /** A still taken mid-recording. Only clicks while recording, so it can't hit the real shutter. */
     private fun videoSnap() {
-        if (readCameraScreen() == CameraScreen.RECORDING && clickExactLabel(snapshotLabels)) {
+        if (readCameraScreen()?.isRecording == true && clickExactLabel(snapshotLabels)) {
             sendStatusToWatch("snap_taken")
         } else {
             sendStatusToWatch("snap_not_found")
         }
+    }
+
+    /** Pauses a running recording or resumes a paused one, only while a stop button is on screen. */
+    private fun togglePause() {
+        val status = when (readCameraScreen()) {
+            CameraScreen.RECORDING -> if (clickExactLabel(pauseLabels)) "recording_paused" else null
+            CameraScreen.PAUSED -> if (clickExactLabel(resumeLabels)) "recording_resumed" else null
+            else -> null
+        }
+        sendStatusToWatch(status ?: "pause_not_found")
     }
 
     /** Burst and preview only work on photos, so in video they fall back to a plain shutter press. */
@@ -638,7 +657,7 @@ class CameraControlService : AccessibilityService() {
         val screen = readCameraScreen()
         Log.d(TAG, "doCapture: screen=$screen")
         when (screen) {
-            CameraScreen.RECORDING -> if (findAndClickButton(stopRecordingDescriptions)) {
+            CameraScreen.RECORDING, CameraScreen.PAUSED -> if (findAndClickButton(stopRecordingDescriptions)) {
                 isRecording = false
                 sendStatusToWatch("recording_stopped")
                 return
