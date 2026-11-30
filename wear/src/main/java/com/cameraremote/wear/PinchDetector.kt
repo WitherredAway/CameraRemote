@@ -87,10 +87,8 @@ class PeakPicker(var floor: Float) {
     private var peakTime = 0L
     private var peakStrength = 0f
     private var inPeak = false
-    private var quietUntil = 0L
 
     fun feed(timeMs: Long, score: Float): PinchPeak? {
-        if (timeMs < quietUntil) return null
         if (score >= floor) {
             if (!inPeak || score > peakStrength) {
                 peakTime = timeMs
@@ -99,14 +97,14 @@ class PeakPicker(var floor: Float) {
             inPeak = true
             return null
         }
-        if (!inPeak) return null
-        inPeak = false
-        quietUntil = timeMs + REFRACTORY_MS
-        return PinchPeak(peakTime, peakStrength)
+        return flush()
     }
 
-    private companion object {
-        const val REFRACTORY_MS = 50L
+    /** The peak of a run that hasn't ended yet, e.g. when recording stops mid-motion. */
+    fun flush(): PinchPeak? {
+        if (!inPeak) return null
+        inPeak = false
+        return PinchPeak(peakTime, peakStrength)
     }
 }
 
