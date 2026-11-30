@@ -69,7 +69,8 @@ object PinchCalibration {
         val typical = median(pinches.map { it.weaker })
         // Movement the rotation veto already throws away doesn't need the threshold to beat it
         val movementLevel = percentile(movement.filter { it.rotation <= maxRotation }.map { it.strength }, MOVEMENT_PERCENTILE)
-        val overlaps = typical <= movementLevel * MARGIN
+        // Overlapping means the threshold can't clear movement while still catching most of your pinches
+        val overlaps = movementLevel * MARGIN >= typical * OVERLAP_FRACTION
         // Sit between the two when they're apart, otherwise favour catching pinches
         val threshold = maxOf(
             THRESHOLD_FLOOR,
