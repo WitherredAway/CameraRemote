@@ -27,9 +27,8 @@ object PinchCalibration {
     private const val MIN_WINDOW_MS = 150L
     private const val MIN_GAP_FRACTION = 0.6f
     private const val MAX_GAP_FRACTION = 1.5f
-    /** A "no" in try it waits this much longer for quiet around a double pinch, up to the cap. */
-    private const val QUIET_STEP_MS = 50L
-    private const val QUIET_CAP_MS = 300L
+    /** A "no" in try it never raises the threshold past the weaker tap of this share of your real pinches. */
+    private const val KEEP_PINCHES_PERCENTILE = 0.1f
     /** A "missed one" in try it lowers the threshold by this much. */
     private const val MISSED_FACTOR = 0.85f
 
@@ -85,14 +84,13 @@ object PinchCalibration {
     }
 
     /**
-     * A "no" from try it: raise the threshold above that false double pinch, but never past most of your
-     * typical pinch, and want a bit more quiet around the next one. [factor] is the sensitivity nudge.
+     * A "no" from try it: raise the threshold above that false double pinch, but keep ~90% of [realPinches]
+     * (calibration plus "yes" answers) above it. [factor] is the sensitivity nudge.
      */
-    fun afterFalsePositive(profile: PinchProfile, falsePinch: DoublePinch, typicalPinch: Float, factor: Float) =
-        profile.copy(
-            threshold = maxOf(profile.threshold, minOf(falsePinch.weaker * MARGIN / factor, typicalPinch * OVERLAP_FRACTION)),
-            quietMs = minOf(QUIET_CAP_MS, profile.quietMs + QUIET_STEP_MS)
-        )
+    fun afterFalsePositive(profile: PinchProfile, falsePinch: DoublePinch, realPinches: List<DoublePinch>, factor: Float): PinchProfile {
+        val cap = percentile(realPinches.map { it.weaker }, KEEP_PINCHES_PERCENTILE) / factor
+        return profile.copy(threshold = maxOf(profile.threshold, minOf(falsePinch.weaker * MARGIN / factor, cap)))
+    }
 
     /** A "missed one" from try it: lower the threshold, but stay above the false pinches you said no to. */
     fun afterMissed(profile: PinchProfile, strongestFalse: Float, factor: Float) =

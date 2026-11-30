@@ -53,7 +53,7 @@ class PinchCalibrationActivity : AppCompatActivity() {
     // Try it answers, logged so false and missed pinches can tune the defaults
     private var unanswered: PinchCalibration.DoublePinch? = null
     private val falsePositives = mutableListOf<PinchCalibration.DoublePinch>()
-    private var yesCount = 0
+    private val yesPinches = mutableListOf<PinchCalibration.DoublePinch>()
     private var missedCount = 0
 
     private val endBurst = Runnable { closeBurst() }
@@ -241,7 +241,7 @@ class PinchCalibrationActivity : AppCompatActivity() {
         btnMissed.visibility = View.VISIBLE
         unanswered = null
         falsePositives.clear()
-        yesCount = 0
+        yesPinches.clear()
         missedCount = 0
         startTest(calibrated.profile)
     }
@@ -273,13 +273,13 @@ class PinchCalibrationActivity : AppCompatActivity() {
         feedbackGroup.visibility = View.GONE
         val calibrated = result ?: return
         if (wasPinch) {
-            yesCount++
+            yesPinches.add(pinch)
             Log.d(TAG, "try it: yes ${pinch.describe()}")
             return
         }
         falsePositives.add(pinch)
         val factor = PinchProfile.sensitivityFactor(sensitivity())
-        retune("no ${pinch.describe()}", PinchCalibration.afterFalsePositive(calibrated.profile, pinch, calibrated.typicalPinch, factor))
+        retune("no ${pinch.describe()}", PinchCalibration.afterFalsePositive(calibrated.profile, pinch, pinches + yesPinches, factor))
     }
 
     private fun onMissed() {
@@ -303,7 +303,7 @@ class PinchCalibrationActivity : AppCompatActivity() {
     private fun save() {
         val profile = result?.profile ?: return
         PinchProfile.save(this, profile)
-        Log.d(TAG, "saved: ${profile.describe()} tryIt: detected=$detected yes=$yesCount no=${falsePositives.size} missed=$missedCount")
+        Log.d(TAG, "saved: ${profile.describe()} tryIt: detected=$detected yes=${yesPinches.size} no=${falsePositives.size} missed=$missedCount")
         finish()
     }
 
