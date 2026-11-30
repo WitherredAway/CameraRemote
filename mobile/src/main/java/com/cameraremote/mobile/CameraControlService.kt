@@ -607,7 +607,9 @@ class CameraControlService : AccessibilityService() {
             // Apps without those labels: a record button and no shutter means video
             hasNodeWithText(root, recordDescriptions) && !hasNodeWithText(root, shutterDescriptions) ->
                 CameraScreen.VIDEO
-            else -> CameraScreen.PHOTO
+            hasNodeWithText(root, shutterDescriptions) -> CameraScreen.PHOTO
+            // Half-drawn screens mid-animation, unknown rather than photo
+            else -> null
         }
         if (existingRoot == null) root.recycle()
         return screen
