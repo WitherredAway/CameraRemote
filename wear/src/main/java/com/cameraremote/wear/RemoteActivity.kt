@@ -212,7 +212,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     /** Burst button turns red with a cross badge while its countdown or a burst can be cancelled. */
     private fun updateBurstButton() {
         val active = isBursting || isBurstCountdown
-        binding.btnBurstTimer.setBackgroundResource(if (active) R.drawable.bg_btn_burst_cancel else R.drawable.bg_btn_burst)
+        binding.btnBurstTimer.setBackgroundResource(if (active) R.drawable.bg_btn_cancel else R.drawable.bg_btn_burst)
         binding.burstBadge.visibility = if (active) View.VISIBLE else View.GONE
         binding.btnBurstTimer.contentDescription = if (active) "Cancel burst" else "Burst Timer"
     }
