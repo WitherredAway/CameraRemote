@@ -428,7 +428,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private fun updatePinchButton() {
         if (!::binding.isInitialized) return
         showToggle(binding.btnPinch, pinchShutterEnabled, R.drawable.bg_btn_pinch_on)
-        binding.btnPinch.contentDescription = if (pinchShutterEnabled) "Double pinch on" else "Double pinch off"
+        binding.btnPinch.contentDescription = if (pinchShutterEnabled) "Pinch on" else "Pinch off"
     }
 
     /** Flips double pinch here and tells the phone, so its next settings sync doesn't flip it back. */
@@ -438,7 +438,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         Log.d(TAG, "Pinch toggled on watch: enabled=$pinchShutterEnabled")
         saveSettingsLocally()
         updatePinchDetector()
-        binding.tvStatus.text = if (pinchShutterEnabled) "Pinch on" else "Pinch off"
+        binding.tvStatus.text = binding.btnPinch.contentDescription
         val data = (if (pinchShutterEnabled) "on" else "off").toByteArray()
         scope.launch {
             try {
@@ -489,7 +489,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             vibrate()
             previewMode = !previewMode
             Log.d(TAG, "Preview mode: $previewMode")
-            binding.tvStatus.text = if (previewMode) "Preview on" else "Preview off"
+            binding.tvStatus.text = binding.btnPreview.contentDescription
         }
         updatePreviewButton()
 
@@ -502,7 +502,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             vibrate()
             burstMode = !burstMode
             Log.d(TAG, "Burst mode: $burstMode")
-            binding.tvStatus.text = if (burstMode) "Burst on" else "Burst off"
+            binding.tvStatus.text = binding.btnBurstTimer.contentDescription
         }
         updateBurstButton()
 
@@ -558,7 +558,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             vibrate()
             timerSeconds = TIMER_OPTIONS[(TIMER_OPTIONS.indexOf(timerSeconds) + 1) % TIMER_OPTIONS.size]
             Log.d(TAG, "Timer set to ${timerSeconds}s")
-            binding.tvStatus.text = if (timerSeconds > 0) "Timer ${timerSeconds}s" else "Timer off"
+            binding.tvStatus.text = binding.btnTimer.contentDescription
         }
         updateTimerButton()
 
