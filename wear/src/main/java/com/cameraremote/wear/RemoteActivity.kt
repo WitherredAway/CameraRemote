@@ -72,7 +72,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private const val BUTTON_NAME_MS = 1500L
         private const val PAUSE = "Pause"
         private const val RESUME = "Resume"
-        private const val VIDEO_SNAP = "Video snap"
+        private const val SNAP_PHOTO = "Snap photo"
         private const val WHILE_RECORDING = "While recording"
         private const val PHONE_MODE_PREFIX = "mode_"
         private const val PHONE_FLASH_PREFIX = "phone_flash_"
@@ -296,7 +296,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         if (!::binding.isInitialized) return
         // In video the preview slot is a mini shutter for stills mid-recording
         if (isVideoMode) {
-            showWhileRecording(binding.btnPreview, R.drawable.bg_btn_shutter, R.drawable.bg_btn_shutter_disabled, null, null, VIDEO_SNAP)
+            showWhileRecording(binding.btnPreview, R.drawable.bg_btn_shutter, R.drawable.bg_btn_shutter_disabled, null, null, SNAP_PHOTO)
             return
         }
         binding.btnPreview.setImageResource(R.drawable.ic_preview)
@@ -324,7 +324,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         if (icon == null) button.setImageDrawable(null) else button.setImageResource(icon)
         val color = if (isRecording) iconColor else getColor(R.color.icon_disabled)
         if (color == null) button.clearColorFilter() else button.setColorFilter(color)
-        button.contentDescription = if (isRecording) name else "$name, $WHILE_RECORDING"
+        button.contentDescription = if (isRecording) name else "$name, ${WHILE_RECORDING.lowercase()}"
     }
 
     private fun tapWhileRecording(command: String) {
