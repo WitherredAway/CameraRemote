@@ -320,7 +320,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Tap: on/off. When on, shutter photos show here to save or delete\nResets when the app opens"
+                        android:text="Tap: on/off. When on, shutter photos show here to save or delete\nResets when the app opens\nIn video it becomes a mini shutter: tap while recording for a still"
                         android:textColor="#B0B0B0"
                         android:textSize="11sp"
                         android:lineSpacingExtra="2dp" />
