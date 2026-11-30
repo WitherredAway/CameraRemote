@@ -269,21 +269,29 @@ class CameraControlService : AccessibilityService() {
      * change made on the phone reaches the watch. Auto and unknown texts are left alone.
      */
     private fun reportFlashChange(root: AccessibilityNodeInfo) {
-        val nodes = root.findAccessibilityNodeInfosByText("flash")
-        val text = nodes.firstOrNull { it.contentDescription?.toString().equals("flash", ignoreCase = true) }
-            ?.text?.toString()?.uppercase()
-        for (node in nodes) node.recycle()
+        val text = readFlashButtonText(root)
         if (text == null || text == lastFlashText) return
         lastFlashText = text
-        val on = when {
-            text.endsWith("_ON") -> true
-            text.endsWith("_OFF") -> false
-            else -> null
-        }
+        val on = flashStateOf(text)
         Log.d(TAG, "Flash button text is now '$text' (on=$on)")
         if (on == null || on == flashOn) return
         flashOn = on
         sendStatusToWatch(if (on) "phone_flash_on" else "phone_flash_off")
+    }
+
+    private fun readFlashButtonText(root: AccessibilityNodeInfo): String? {
+        val nodes = root.findAccessibilityNodeInfosByText("flash")
+        val text = nodes.firstOrNull { it.contentDescription?.toString().equals("flash", ignoreCase = true) }
+            ?.text?.toString()?.uppercase()
+        for (node in nodes) node.recycle()
+        return text
+    }
+
+    private fun flashStateOf(text: String?): Boolean? = when {
+        text == null -> null
+        text.endsWith("_ON") -> true
+        text.endsWith("_OFF") -> false
+        else -> null
     }
 
     /** Reads an on-screen recording clock like 00:01:07 or 01:07, 0 when there isn't one. */
@@ -1078,10 +1086,12 @@ class CameraControlService : AccessibilityService() {
             return
         }
 
-        // After retry, assume the first click toggled it
+        // No menu: trust the button's own state text if it has one (Samsung's torch in video),
+        // otherwise assume the click toggled it, as one-tap flash buttons do
         flashSubmenuRetries = 0
-        flashOn = !flashOn
-        Log.d(TAG, "No flash submenu options found after retry, assuming toggle -> flash ${if (flashOn) "on" else "off"}")
+        val shown = rootInActiveWindow?.let { root -> flashStateOf(readFlashButtonText(root)).also { root.recycle() } }
+        flashOn = shown ?: !flashOn
+        Log.d(TAG, "No flash submenu, ${if (shown != null) "button shows" else "assuming toggle"} -> flash ${if (flashOn) "on" else "off"}")
         sendStatusToWatch(if (flashOn) "flash_on" else "flash_off")
     }
 
