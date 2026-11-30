@@ -311,7 +311,7 @@ class MainActivity : AppCompatActivity() {
         sb.appendLine()
 
         sb.appendLine("=== SETTINGS ===")
-        SettingsManager(this).prefs.all.toSortedMap().forEach { (key, value) -> sb.appendLine("$key = $value") }
+        SettingsManager(this).describe().forEach { (key, value) -> sb.appendLine("$key = $value") }
     }
 
     private fun exportDebugLogs() {

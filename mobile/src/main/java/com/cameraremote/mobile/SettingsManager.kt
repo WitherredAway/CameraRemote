@@ -33,8 +33,23 @@ class SettingsManager(context: Context) {
         private const val DEFAULT_TIMER_SECONDS = 3
     }
 
-    internal val prefs: SharedPreferences =
+    private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    /** Every setting with its current value, defaults included, for debug logs. */
+    fun describe(): Map<String, Any> = sortedMapOf(
+        KEY_AUTO_OPEN_CAMERA to isAutoOpenCameraEnabled(),
+        KEY_CAMERA_LAUNCH_DELAY to getCameraLaunchDelayMs(),
+        KEY_BURST_COUNT to getBurstCount(),
+        KEY_SHUTTER_FALLBACK_ENABLED to isShutterFallbackEnabled(),
+        KEY_SHUTTER_FALLBACK_POSITION to getShutterFallbackPosition(),
+        KEY_GESTURE_TAP_DURATION to getGestureTapDurationMs(),
+        KEY_FLASH_SUBMENU_DELAY to getFlashSubmenuDelayMs(),
+        KEY_HAPTIC_DURATION to getHapticDurationMs(),
+        KEY_DEFAULT_TIMER_SECONDS to getDefaultTimerSeconds(),
+        KEY_VIBRATE_ON_COUNTDOWN to isVibrateOnCountdownEnabled(),
+        KEY_PINCH_SHUTTER to isPinchShutterEnabled()
+    )
 
     // --- Auto-Open Camera ---
 
