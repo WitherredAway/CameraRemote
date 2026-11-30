@@ -302,6 +302,11 @@ class MainActivity : AppCompatActivity() {
                 sb.appendLine("Accessibility service running: ${CameraControlService.isRunning}")
                 sb.appendLine()
 
+                // Every button/label seen on the camera screen around recent commands
+                sb.appendLine("=== CAMERA UI DUMPS (recent) ===")
+                sb.appendLine(CameraControlService.getRecentUiDumps())
+                sb.appendLine()
+
                 // Phone logcat — capture logs from this app's process
                 sb.appendLine("=== PHONE LOGCAT ===")
                 try {

@@ -31,6 +31,7 @@ Perfect for group photos, tripod shots, vlogging, or any time your phone is out 
 - **Toggle Flash** — cycle through flash modes with smart submenu detection
 - **Switch Camera** — toggle between front and rear cameras
 - **Bezel Zoom** — rotate the watch bezel to zoom in/out with speed-proportional acceleration
+- **Back / Double Pinch Shutter** — the watch back button takes a photo; select-type key events (e.g. Galaxy Watch double pinch, D-pad center, Enter) also trigger the shutter (experimental)
 - **Burst Capture** — long-press shutter for rapid photos with click-confirmed sequencing (each shot waits for shutter confirmation before the next)
 - **Burst Timer** — countdown timer followed by burst capture
 - **Photo Preview** — view captured photos on the watch with save/delete options
@@ -63,6 +64,8 @@ Perfect for group photos, tripod shots, vlogging, or any time your phone is out 
 - **Shutter priority** — tries photo shutter first in photo mode, but stops recording first if video is active
 - **Flash submenu handling** — automatically detects and navigates flash option submenus with retry logic
 - **Camera-not-open gating** — commands are only sent when the camera app is actually in the foreground
+- **Video mode fallback** — if the camera app ignores the video intent and opens in photo mode, the "Video" mode tab is tapped automatically
+- **Camera UI dumps in debug logs** — every button/label (description, text, view id, bounds) on the camera screen is captured around each command and included in Export Debug Logs, to help support new camera app versions
 - **Photo mode enforcement** — shutter button opens camera in photo mode, not video
 
 ---

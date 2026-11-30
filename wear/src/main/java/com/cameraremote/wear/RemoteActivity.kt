@@ -13,6 +13,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -70,6 +71,26 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
         // Zoom
         private const val ZOOM_INTERVAL_MS = 200L
+
+        // Input debugging: every key/motion event reaching the app is logged under this tag
+        private const val INPUT_TAG = "CameraRemoteInput"
+
+        // Keys that act as shutter. Galaxy Watch double pinch / Wear OS gestures and
+        // accessibility "select" actions arrive as one of these when the app is focused.
+        private val SHUTTER_KEYCODES = setOf(
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_NAVIGATE_IN,
+            KeyEvent.KEYCODE_BUTTON_SELECT,
+            KeyEvent.KEYCODE_BUTTON_A,
+            KeyEvent.KEYCODE_CAMERA,
+            KeyEvent.KEYCODE_SPACE,
+            KeyEvent.KEYCODE_HEADSETHOOK,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_PLAY,
+            KeyEvent.KEYCODE_MEDIA_PAUSE
+        )
     }
 
     private lateinit var binding: ActivityRemoteBinding
@@ -156,19 +177,39 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         // Back button acts as shutter
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                vibrate()
-                if (isBursting) {
-                    isBursting = false
-                    sendCommand("cancel_burst")
-                } else {
-                    sendCommand("capture")
-                }
+                Log.d(INPUT_TAG, "Back pressed -> shutter")
+                triggerShutter()
             }
         })
 
         loadSyncedSettings()
         setupButtons()
         Log.d(TAG, "onCreate completed")
+    }
+
+    private fun triggerShutter() {
+        vibrate()
+        if (isBursting) {
+            isBursting = false
+            sendCommand("cancel_burst")
+        } else {
+            sendCommand("capture")
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        Log.d(INPUT_TAG, "Key ${KeyEvent.keyCodeToString(event.keyCode)} (${event.keyCode}) " +
+            "action=${if (event.action == KeyEvent.ACTION_DOWN) "DOWN" else if (event.action == KeyEvent.ACTION_UP) "UP" else event.action} " +
+            "repeat=${event.repeatCount} scan=${event.scanCode} source=0x${Integer.toHexString(event.source)} " +
+            "device=${event.device?.name} flags=0x${Integer.toHexString(event.flags)}")
+        if (event.keyCode in SHUTTER_KEYCODES) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                Log.d(INPUT_TAG, "${KeyEvent.keyCodeToString(event.keyCode)} -> shutter")
+                triggerShutter()
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun loadSyncedSettings() {
@@ -677,6 +718,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             vibrate()
             return true
         }
+        Log.d(INPUT_TAG, "Motion ${MotionEvent.actionToString(event.action)} source=0x${Integer.toHexString(event.source)} device=${event.device?.name}")
         return super.onGenericMotionEvent(event)
     }
 
