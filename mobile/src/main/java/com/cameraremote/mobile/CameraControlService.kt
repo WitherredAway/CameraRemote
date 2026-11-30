@@ -256,6 +256,8 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun openCamera() {
+        // Leaving video ends a recording, same as the watch assumes
+        isRecording = false
         if (switchModeInApp(toVideo = false)) return
         try {
             val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
@@ -526,6 +528,7 @@ class CameraControlService : AccessibilityService() {
         Log.d(TAG, "switchToPhotoMode: looking for photo mode button")
         if (findAndClickButton(photoModeDescriptions)) {
             Log.d(TAG, "switchToPhotoMode: clicked photo mode button")
+            isRecording = false
             sendStatusToWatch("photo_mode")
             return true
         }
@@ -541,6 +544,9 @@ class CameraControlService : AccessibilityService() {
                 sendStatusToWatch("recording_stopped")
                 return
             }
+            // No stop button on screen, so it was stopped or left on the phone
+            Log.d(TAG, "doCapture: no stop button, recording already ended")
+            isRecording = false
         }
         // Try photo shutter buttons FIRST — camera apps may have "record"
         // nodes even in photo mode, so we must prioritize shutter
@@ -1252,6 +1258,7 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun openGallery() {
+        isRecording = false
         try {
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 type = "image/*"
