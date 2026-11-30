@@ -16,7 +16,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.ImageButton
-import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.InputDeviceCompat
 import androidx.core.view.MotionEventCompat
@@ -68,7 +67,6 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
         // Message/Data paths
         private const val PATH_COMMAND = "/camera_remote"
-        private const val CANCEL_BADGE = "\u00D7"
         private const val PATH_STATUS = "/camera_remote/status"
         private const val PATH_SETTINGS = "/camera_remote/settings"
         private const val PATH_PINCH = "/camera_remote/pinch"
@@ -119,8 +117,9 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private var isVideoMode = false
         set(value) { field = value; updateShutterIcon() }
     private var isBursting = false
-        set(value) { field = value; updateBurstButton(); updateShutterIcon() }
-    private var isBurstCountdown = false
+        set(value) { field = value; updateShutterIcon() }
+    // Not saved, so burst is off every time the app opens
+    private var burstMode = false
         set(value) { field = value; updateBurstButton() }
     private var wakeLock: PowerManager.WakeLock? = null
     private var recordingStartTime = 0L
@@ -215,10 +214,11 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         sendCommand("cancel_burst")
     }
 
-    private fun updateBurstButton() = showCancellable(
-        binding.btnBurstTimer, binding.burstBadge, isBursting || isBurstCountdown,
-        R.drawable.bg_btn_burst, null, "Burst Timer", "Cancel burst"
-    )
+    private fun updateBurstButton() {
+        if (!::binding.isInitialized) return
+        showToggle(binding.btnBurstTimer, burstMode, R.drawable.bg_btn_burst)
+        binding.btnBurstTimer.contentDescription = if (burstMode) "Burst on" else "Burst off"
+    }
 
     private fun updateTimerButton() {
         if (!::binding.isInitialized) return
@@ -234,14 +234,6 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         button.setBackgroundResource(if (on) onBackground else R.drawable.bg_btn_off)
     }
 
-    /** A button turns red with a cross badge while what it started can be cancelled. */
-    private fun showCancellable(button: ImageButton, badge: TextView, active: Boolean, idleBackground: Int,
-                                idleBadge: String?, idleLabel: String, cancelLabel: String) {
-        button.setBackgroundResource(if (active) R.drawable.bg_btn_cancel else idleBackground)
-        badge.text = if (active) CANCEL_BADGE else idleBadge.orEmpty()
-        badge.visibility = if (active || idleBadge != null) View.VISIBLE else View.GONE
-        button.contentDescription = if (active) cancelLabel else idleLabel
-    }
 
     /** The one shutter path for the button, the back button and double pinch. */
     private fun triggerShutter() {
@@ -255,7 +247,15 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         }
     }
 
-    private fun fireShutter() = sendCommand("capture")
+    /** Burst is ignored in video mode, where the shutter starts or stops recording. */
+    private fun fireShutter() {
+        if (burstMode && !isVideoMode) {
+            isBursting = true
+            sendCommand("burst_capture")
+        } else {
+            sendCommand("capture")
+        }
+    }
 
     private fun loadSyncedSettings() {
         // Load from local cache first
@@ -365,39 +365,14 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             sendCommand("preview_capture")
         }
 
-        // Burst Timer button: countdown then burst capture
+        // Burst: tap toggles it, and the shutter fires a burst while it's on
         binding.btnBurstTimer.setOnClickListener {
             vibrate()
-            if (isBurstCountdown) {
-                Log.d(TAG, "Burst clicked: cancelling countdown")
-                cancelCountdown()
-                return@setOnClickListener
-            }
-            if (isBursting) {
-                Log.d(TAG, "Burst clicked: cancelling burst")
-                cancelBurst()
-                return@setOnClickListener
-            }
-            countdownTimer?.cancel()
-            isCountdownActive = true
-            isBurstCountdown = true
-            val totalMs = timerSeconds * COUNTDOWN_TICK_MS
-            countdownTimer = object : CountDownTimer(totalMs, COUNTDOWN_TICK_MS) {
-                override fun onTick(millisUntilFinished: Long) {
-                    val secondsLeft = (millisUntilFinished / MS_PER_SECOND) + 1
-                    runOnUiThread { binding.tvStatus.text = "Burst $secondsLeft\u2026" }
-                    if (vibrateOnCountdown) vibrate()
-                }
-                override fun onFinish() {
-                    isCountdownActive = false
-                    isBurstCountdown = false
-                    isBursting = true
-                    sendCommand("burst_capture")
-                    runOnUiThread { binding.tvStatus.text = "Burst!" }
-                    vibrate()
-                }
-            }.start()
+            burstMode = !burstMode
+            Log.d(TAG, "Burst mode: $burstMode")
+            binding.tvStatus.text = if (burstMode) "Burst on" else "Burst off"
         }
+        updateBurstButton()
 
         // Preview overlay buttons
         binding.btnPreviewSave.setOnClickListener {
@@ -417,12 +392,6 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         binding.btnCapture.setOnClickListener {
             Log.d(TAG, "Shutter clicked")
             triggerShutter()
-        }
-        binding.btnCapture.setOnLongClickListener {
-            vibrate()
-            isBursting = true
-            sendCommand("burst_capture")
-            true
         }
 
         // Open camera / photo mode, long-press for gallery
@@ -464,7 +433,6 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private fun startCountdown() {
         Log.d(TAG, "Timer: starting ${timerSeconds}s countdown")
         countdownTimer?.cancel()
-        isBurstCountdown = false
         isCountdownActive = true
         binding.tvStatus.text = "$timerSeconds"
         countdownTimer = object : CountDownTimer(timerSeconds * COUNTDOWN_TICK_MS, COUNTDOWN_TICK_MS) {
@@ -490,7 +458,6 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         countdownTimer?.cancel()
         countdownTimer = null
         isCountdownActive = false
-        isBurstCountdown = false
         binding.tvStatus.text = "Cancelled"
     }
 
