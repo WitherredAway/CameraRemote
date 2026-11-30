@@ -9,6 +9,7 @@ import android.os.CountDownTimer
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -25,6 +26,7 @@ import com.google.android.gms.wearable.DataClient
 import com.google.android.material.color.DynamicColors
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
+import com.google.android.gms.wearable.DataMap
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.MessageEvent
@@ -70,6 +72,17 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
         // Zoom
         private const val ZOOM_INTERVAL_MS = 200L
+
+        // Same status again within this window updates the text without buzzing
+        private const val STATUS_REPEAT_QUIET_MS = 2000L
+        // Statuses that never buzz: camera_detected fires whenever the camera is opened on the phone
+        private val QUIET_STATUSES = setOf("camera_detected")
+        // Each capture is a new photo, so it always buzzes
+        private val ALWAYS_BUZZ_STATUSES = setOf("captured")
+
+        private val BURST_FAILED_STATUSES = setOf(
+            "camera_not_open", "shutter_not_found", "capture_failed", "service_not_enabled"
+        )
     }
 
     private lateinit var binding: ActivityRemoteBinding
@@ -78,14 +91,26 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private var vibrator: Vibrator? = null
     private var messageClient: MessageClient? = null
     private var timerSeconds = DEFAULT_TIMER_SECONDS
+        set(value) {
+            field = value
+            if (::binding.isInitialized) binding.timerBadge.text = value.toString()
+        }
     private var countdownTimer: CountDownTimer? = null
     private var isCountdownActive = false
     private var hapticDurationMs = DEFAULT_HAPTIC_DURATION_MS.toLong()
     private var vibrateOnCountdown = true
     private var captureCount = 0
     private var lastPreviewUri: String? = null
+    private var lastStatus: String? = null
+    private var lastStatusAt = 0L
     private var isRecording = false
+        set(value) { field = value; updateShutterIcon() }
+    private var isVideoMode = false
+        set(value) { field = value; updateShutterIcon() }
     private var isBursting = false
+        set(value) { field = value; updateBurstButton() }
+    private var isBurstCountdown = false
+        set(value) { field = value; updateBurstButton() }
     private var wakeLock: PowerManager.WakeLock? = null
     private var recordingStartTime = 0L
     private val recordingTimerHandler = Handler(Looper.getMainLooper())
@@ -156,19 +181,46 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         // Back button acts as shutter
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                vibrate()
-                if (isBursting) {
-                    isBursting = false
-                    sendCommand("cancel_burst")
-                } else {
-                    sendCommand("capture")
-                }
+                Log.d(TAG, "Back pressed -> shutter")
+                triggerShutter()
             }
         })
 
-        loadSyncedSettings()
         setupButtons()
         Log.d(TAG, "onCreate completed")
+    }
+
+    /** Shutter shows a red dot in video mode and a red square while recording. */
+    private fun updateShutterIcon() = runOnUiThread {
+        binding.btnCapture.setImageResource(
+            when {
+                isRecording -> R.drawable.ic_shutter_stop
+                isVideoMode -> R.drawable.ic_shutter_record
+                else -> 0
+            }
+        )
+    }
+
+    private fun cancelBurst() {
+        isBursting = false
+        sendCommand("cancel_burst")
+    }
+
+    /** Burst button turns red with a cross badge while its countdown or a burst can be cancelled. */
+    private fun updateBurstButton() {
+        val active = isBursting || isBurstCountdown
+        binding.btnBurstTimer.setBackgroundResource(if (active) R.drawable.bg_btn_burst_cancel else R.drawable.bg_btn_burst)
+        binding.burstBadge.visibility = if (active) View.VISIBLE else View.GONE
+        binding.btnBurstTimer.contentDescription = if (active) "Cancel burst" else "Burst Timer"
+    }
+
+    private fun triggerShutter() {
+        vibrate()
+        if (isBursting) {
+            cancelBurst()
+        } else {
+            sendCommand("capture")
+        }
     }
 
     private fun loadSyncedSettings() {
@@ -184,12 +236,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
                 .addOnSuccessListener { dataItems ->
                     for (item in dataItems) {
                         if (item.uri.path == PATH_SETTINGS) {
-                            val dataMap = DataMapItem.fromDataItem(item).dataMap
-                            hapticDurationMs = dataMap.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
-                            timerSeconds = dataMap.getInt(KEY_TIMER_SECONDS, DEFAULT_TIMER_SECONDS)
-                            vibrateOnCountdown = dataMap.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
-                            saveSettingsLocally()
-                            Log.d(TAG, "Loaded settings: haptic=${hapticDurationMs}ms, timer=${timerSeconds}s, vibrateCountdown=$vibrateOnCountdown")
+                            applySyncedSettings(DataMapItem.fromDataItem(item).dataMap, "Loaded settings")
                         }
                     }
                     dataItems.release()
@@ -197,6 +244,14 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         } catch (e: Exception) {
             Log.w(TAG, "Failed to load synced settings", e)
         }
+    }
+
+    private fun applySyncedSettings(dataMap: DataMap, source: String) {
+        hapticDurationMs = dataMap.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
+        timerSeconds = dataMap.getInt(KEY_TIMER_SECONDS, DEFAULT_TIMER_SECONDS)
+        vibrateOnCountdown = dataMap.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
+        saveSettingsLocally()
+        Log.d(TAG, "$source: haptic=${hapticDurationMs}ms, timer=${timerSeconds}s, vibrateCountdown=$vibrateOnCountdown")
     }
 
     private fun saveSettingsLocally() {
@@ -226,14 +281,19 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         // Burst Timer button: countdown then burst capture
         binding.btnBurstTimer.setOnClickListener {
             vibrate()
-            if (isCountdownActive) {
-                // Cancel active countdown
-                countdownTimer?.cancel()
-                isCountdownActive = false
-                binding.tvStatus.text = "Cancelled"
+            if (isBurstCountdown) {
+                Log.d(TAG, "Burst clicked: cancelling countdown")
+                cancelCountdown()
                 return@setOnClickListener
             }
+            if (isBursting) {
+                Log.d(TAG, "Burst clicked: cancelling burst")
+                cancelBurst()
+                return@setOnClickListener
+            }
+            countdownTimer?.cancel()
             isCountdownActive = true
+            isBurstCountdown = true
             val totalMs = timerSeconds * COUNTDOWN_TICK_MS
             countdownTimer = object : CountDownTimer(totalMs, COUNTDOWN_TICK_MS) {
                 override fun onTick(millisUntilFinished: Long) {
@@ -243,6 +303,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
                 }
                 override fun onFinish() {
                     isCountdownActive = false
+                    isBurstCountdown = false
+                    isBursting = true
                     sendCommand("burst_capture")
                     runOnUiThread { binding.tvStatus.text = "Burst!" }
                     vibrate()
@@ -270,8 +332,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             vibrate()
             if (isBursting) {
                 Log.d(TAG, "Shutter clicked: cancelling burst")
-                isBursting = false
-                sendCommand("cancel_burst")
+                cancelBurst()
             } else {
                 Log.d(TAG, "Shutter clicked: capture")
                 sendCommand("capture")
@@ -332,6 +393,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
     private fun startCountdown() {
         countdownTimer?.cancel()
+        isBurstCountdown = false
         isCountdownActive = true
         binding.tvStatus.text = "$timerSeconds"
         countdownTimer = object : CountDownTimer(timerSeconds * COUNTDOWN_TICK_MS, COUNTDOWN_TICK_MS) {
@@ -357,6 +419,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         countdownTimer?.cancel()
         countdownTimer = null
         isCountdownActive = false
+        isBurstCountdown = false
         binding.tvStatus.text = "Cancelled"
     }
 
@@ -368,6 +431,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         } catch (e: Exception) {
             Log.w(TAG, "Failed to acquire wake lock", e)
         }
+        // Reload here so changes made on the phone while paused (e.g. in Help) aren't missed
+        loadSyncedSettings()
         try {
             messageClient?.addListener(this)
             Wearable.getDataClient(this).addListener(this)
@@ -437,18 +502,24 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         Log.d(TAG, "sendCommand: $command")
         binding.tvStatus.text = formatCommand(command)
 
+        fun showSendFailure(message: String) = runOnUiThread {
+            binding.tvStatus.text = message
+            // A burst that never reached the phone mustn't leave the shutter in cancel mode
+            if (command == "burst_capture") isBursting = false
+        }
+
         scope.launch {
             try {
                 val nodes = Wearable.getNodeClient(this@RemoteActivity).connectedNodes.await()
                 Log.d(TAG, "Sending '$command' to ${nodes.size} node(s)")
                 if (nodes.isEmpty()) {
                     Log.w(TAG, "No connected nodes for command: $command")
-                    runOnUiThread { binding.tvStatus.text = "No phone connected" }
+                    showSendFailure("No phone connected")
                     return@launch
                 }
                 val mc = messageClient ?: run {
                     Log.e(TAG, "MessageClient is null")
-                    runOnUiThread { binding.tvStatus.text = "API not available" }
+                    showSendFailure("API not available")
                     return@launch
                 }
                 for (node in nodes) {
@@ -460,7 +531,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to send command: $command", e)
-                runOnUiThread { binding.tvStatus.text = "Send failed" }
+                showSendFailure("Send failed")
             }
         }
     }
@@ -483,6 +554,10 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             val status = String(messageEvent.data)
             Log.d(TAG, "Status received from phone: $status")
             if (status == "captured") captureCount++
+            when (status) {
+                "video_camera_opened", "recording_started" -> isVideoMode = true
+                "camera_opened", "photo_mode" -> isVideoMode = false
+            }
 
             // Handle recording state
             if (status == "recording_started") {
@@ -519,12 +594,18 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
                     formatStatus(status)
                 }
                 binding.tvStatus.text = display
-                vibrate()
+                val now = SystemClock.elapsedRealtime()
+                val repeat = status == lastStatus && now - lastStatusAt < STATUS_REPEAT_QUIET_MS
+                lastStatus = status
+                lastStatusAt = now
+                if (status !in QUIET_STATUSES && (!repeat || status in ALWAYS_BUZZ_STATUSES)) vibrate()
             }
         }
     }
 
     private fun formatStatus(status: String): String {
+        // Phone couldn't run the burst; reset so the burst button doesn't stay in cancel mode
+        if (status in BURST_FAILED_STATUSES) isBursting = false
         return when (status) {
             "camera_opened" -> "Camera ready"
             "captured" -> "Captured!"
@@ -590,12 +671,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             if (event.type == DataEvent.TYPE_CHANGED) {
                 when (event.dataItem.uri.path) {
                     PATH_SETTINGS -> {
-                        val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
-                        hapticDurationMs = dataMap.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
-                        timerSeconds = dataMap.getInt(KEY_TIMER_SECONDS, DEFAULT_TIMER_SECONDS)
-                        vibrateOnCountdown = dataMap.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
-                        saveSettingsLocally()
-                        Log.d(TAG, "Settings updated: haptic=${hapticDurationMs}ms, timer=${timerSeconds}s, vibrateCountdown=$vibrateOnCountdown")
+                        applySyncedSettings(DataMapItem.fromDataItem(event.dataItem).dataMap, "Settings updated")
                     }
                     PATH_PREVIEW -> {
                         val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap

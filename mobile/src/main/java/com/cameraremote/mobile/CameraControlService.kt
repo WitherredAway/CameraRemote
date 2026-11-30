@@ -36,6 +36,46 @@ class CameraControlService : AccessibilityService() {
             private set
         val isRunning: Boolean get() = instance != null
 
+        private const val UI_DUMP_TAG = "CameraUIDump"
+        private const val UI_DUMP_AFTER_COMMAND_DELAY_MS = 1200L
+        private const val MAX_UI_DUMPS = 10
+        private val uiDumps = ArrayDeque<String>()
+
+        private val CAMERA_INTENT_ACTIONS = listOf(
+            MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA,
+            MediaStore.INTENT_ACTION_VIDEO_CAMERA,
+            MediaStore.ACTION_IMAGE_CAPTURE
+        )
+
+        /** Packages of installed apps that register as a camera. */
+        fun installedCameraPackages(context: Context): Set<String> =
+            CAMERA_INTENT_ACTIONS
+                .flatMap { context.packageManager.queryIntentActivities(Intent(it), 0) }
+                .map { it.activityInfo.packageName }
+                .toSet()
+        private const val MAX_COMMAND_HISTORY = 60
+        private val commandHistory = ArrayDeque<String>()
+
+        private fun recordHistory(entry: String) {
+            val time = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())
+            synchronized(commandHistory) {
+                commandHistory.addLast("[$time] $entry")
+                while (commandHistory.size > MAX_COMMAND_HISTORY) commandHistory.removeFirst()
+            }
+        }
+
+        /** Recent watch commands, what was tapped for them, and the status sent back. */
+        fun getCommandHistory(): String = synchronized(commandHistory) {
+            if (commandHistory.isEmpty()) "(No watch commands received yet)"
+            else commandHistory.joinToString("\n")
+        }
+
+        /** Recent camera screen dumps (every button/label the service could see), oldest first. */
+        fun getRecentUiDumps(): String = synchronized(uiDumps) {
+            if (uiDumps.isEmpty()) "(No UI dumps captured yet — open the camera and press some watch buttons first)"
+            else uiDumps.joinToString("\n")
+        }
+
         // Message/Data paths
         private const val PATH_PREVIEW = "/camera_remote/preview"
         private const val PATH_STATUS = "/camera_remote/status"
@@ -52,6 +92,8 @@ class CameraControlService : AccessibilityService() {
         // Zoom
         private const val ZOOM_BASE_OFFSET_FRACTION = 0.1f
         private const val ZOOM_MAX_STEPS = 5
+        // Fingers starting near the screen edge trigger the system back gesture
+        private const val ZOOM_MAX_OFFSET_FRACTION = 0.35f
 
         // Flash submenu detection
         private const val FLASH_SUBMENU_SCREEN_TOP_FRACTION = 3f / 10f
@@ -96,6 +138,8 @@ class CameraControlService : AccessibilityService() {
         "video", "record", "video mode", "switch to video",
         "start recording", "record video", "movie", "camcorder"
     )
+    private val videoModeLabels = listOf("video", "video mode", "movie")
+    private val photoModeLabels = listOf("photo", "photo mode")
     private val photoModeDescriptions = listOf(
         "photo", "photo mode", "switch to photo", "camera mode"
     )
@@ -121,6 +165,7 @@ class CameraControlService : AccessibilityService() {
             if (isCameraApp && !lastCameraDetected) {
                 lastCameraDetected = true
                 sendStatusToWatch("camera_detected")
+                handler.postDelayed({ captureUiDump("camera detected") }, UI_DUMP_AFTER_COMMAND_DELAY_MS)
             } else if (!isCameraApp && lastCameraDetected) {
                 lastCameraDetected = false
             }
@@ -140,6 +185,10 @@ class CameraControlService : AccessibilityService() {
 
     // Track flash state for direct toggling
     private var flashOn = false
+    // A new dispatchGesture cancels the running one, so ticks arriving mid-pinch are summed
+    // here (positive = in) and sent as one pinch when it ends
+    private var zoomInFlight = false
+    private var pendingZoomSteps = 0
     // Track video recording state
     private var isRecording = false
 
@@ -156,6 +205,7 @@ class CameraControlService : AccessibilityService() {
 
     fun handleCommand(command: String) {
         Log.d(TAG, "handleCommand: $command")
+        recordHistory("command $command")
 
         // Parse zoom commands with steps: "zoom_in:3" or "zoom_out:2"
         // Handle delete_preview with URI parameter
@@ -172,6 +222,9 @@ class CameraControlService : AccessibilityService() {
             requireCameraOpen { zoom(zoomIn = zoomIn, steps = steps) }
             return
         }
+
+        captureUiDump("before $command")
+        handler.postDelayed({ captureUiDump("after $command") }, UI_DUMP_AFTER_COMMAND_DELAY_MS)
 
         when (command) {
             "open_camera" -> openCamera()
@@ -194,6 +247,7 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun openCamera() {
+        if (switchModeInApp(toVideo = false)) return
         try {
             val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -218,15 +272,145 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun openVideoCamera() {
+        if (switchModeInApp(toVideo = true)) return
         try {
             val intent = Intent(MediaStore.INTENT_ACTION_VIDEO_CAMERA).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+            Log.d(TAG, "openVideoCamera: launching VIDEO_CAMERA intent")
             startActivity(intent)
             sendStatusToWatch("video_camera_opened")
+            handler.postDelayed({ ensureVideoMode() }, settings.getCameraLaunchDelayMs().toLong())
         } catch (e: Exception) {
             Log.e(TAG, "Failed to open video camera", e)
             sendStatusToWatch("video_open_failed")
+        }
+    }
+
+    /**
+     * If a camera is already open, switch photo/video mode via its mode tab instead of
+     * re-sending the launch intent, which relaunches the app (and on Samsung One UI 9
+     * lands back in photo mode). Returns false when the caller should launch the camera.
+     */
+    private fun switchModeInApp(toVideo: Boolean): Boolean {
+        val root = rootInActiveWindow
+        val cameraOpen = root != null && isCameraAppInForeground(root)
+        root?.recycle()
+        if (!cameraOpen) return false
+        val mode = if (toVideo) "video" else "photo"
+        Log.d(TAG, "switchModeInApp: camera already open, switching to $mode mode")
+        if (!toVideo) {
+            // Tapped even outside video mode so e.g. Portrait goes back to Photo
+            if (clickExactLabel(photoModeLabels)) {
+                sendStatusToWatch("camera_opened")
+                return true
+            }
+            Log.d(TAG, "switchModeInApp: no photo tab found, relaunching camera instead")
+            return false
+        }
+        if (isInVideoMode() || clickExactLabel(videoModeLabels)) {
+            sendStatusToWatch("video_camera_opened")
+        } else {
+            Log.w(TAG, "switchModeInApp: no video mode tab found")
+            captureUiDump("video mode tab not found")
+            sendStatusToWatch("video_open_failed")
+        }
+        return true
+    }
+
+    /**
+     * Some camera apps (e.g. Samsung Camera on newer One UI) ignore the VIDEO_CAMERA
+     * intent and open in photo mode. If so, tap the "Video" mode tab.
+     */
+    private fun ensureVideoMode() {
+        if (isInVideoMode()) {
+            Log.d(TAG, "ensureVideoMode: already in video mode")
+            return
+        }
+        Log.d(TAG, "ensureVideoMode: not in video mode, looking for a 'Video' mode tab")
+        if (clickExactLabel(videoModeLabels)) {
+            sendStatusToWatch("video_camera_opened")
+        } else {
+            Log.w(TAG, "ensureVideoMode: no video mode tab found")
+            captureUiDump("video mode tab not found")
+        }
+    }
+
+    /**
+     * Click the first visible node whose content description or text matches one of
+     * [labels] (case-insensitive): exactly, or followed by a separator like "Video, tab 3 of 6".
+     * This avoids hitting things like "Video size" when looking for the "Video" mode tab.
+     */
+    private fun clickExactLabel(labels: List<String>): Boolean {
+        val rootNode = rootInActiveWindow ?: return false
+        val all = findAllNodes(rootNode)
+        try {
+            for (label in labels) {
+                for (node in all) {
+                    if (!node.isVisibleToUser) continue
+                    val desc = node.contentDescription?.toString()?.trim()?.lowercase() ?: ""
+                    val text = node.text?.toString()?.trim()?.lowercase() ?: ""
+                    if (matchesLabel(desc, label) || matchesLabel(text, label)) {
+                        val bounds = android.graphics.Rect()
+                        node.getBoundsInScreen(bounds)
+                        Log.d(TAG, "clickExactLabel: matched '$label' (desc='$desc' text='$text' id=${node.viewIdResourceName}) at $bounds")
+                        return tryClickOrTap(node, bounds)
+                    }
+                }
+            }
+            return false
+        } finally {
+            recycleNodes(all)
+            rootNode.recycle()
+        }
+    }
+
+    private fun matchesLabel(value: String, label: String): Boolean =
+        value == label || (value.startsWith(label) && value.getOrNull(label.length) in listOf(',', ';', '.', '('))
+
+    /**
+     * Snapshot every labelled node on the current screen (package, view id, description,
+     * text, class, state, bounds), log it under [UI_DUMP_TAG] and keep it for log export.
+     */
+    private fun captureUiDump(label: String) {
+        val rootNode = try { rootInActiveWindow } catch (e: Exception) { null }
+        val time = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())
+        val sb = StringBuilder()
+        if (rootNode == null) {
+            sb.appendLine("--- [$time] $label: no active window ---")
+        } else if (!isCameraAppInForeground(rootNode)) {
+            // Don't record other apps' screen content (messages etc.) in shareable logs
+            sb.appendLine("--- [$time] $label: package=${rootNode.packageName} is not a camera app, contents skipped ---")
+            rootNode.recycle()
+        } else {
+            val all = findAllNodes(rootNode)
+            sb.appendLine("--- [$time] $label: package=${rootNode.packageName} nodes=${all.size} ---")
+            var i = 0
+            for (node in all) {
+                val desc = node.contentDescription?.toString() ?: ""
+                val text = node.text?.toString() ?: ""
+                val id = node.viewIdResourceName ?: ""
+                if (desc.isEmpty() && text.isEmpty() && id.isEmpty() && !node.isClickable) continue
+                val bounds = android.graphics.Rect()
+                node.getBoundsInScreen(bounds)
+                val cls = node.className?.toString()?.substringAfterLast('.') ?: ""
+                val flags = buildList {
+                    if (node.isClickable) add("clickable")
+                    if (node.isSelected) add("selected")
+                    if (node.isChecked) add("checked")
+                    if (!node.isEnabled) add("disabled")
+                    if (!node.isVisibleToUser) add("hidden")
+                }.joinToString(",")
+                sb.appendLine("  [${i++}] desc=\"$desc\" text=\"$text\" id=$id class=$cls [$flags] bounds=${bounds.toShortString()}")
+            }
+            recycleNodes(all)
+            rootNode.recycle()
+        }
+        val dump = sb.toString()
+        dump.lineSequence().filter { it.isNotEmpty() }.forEach { Log.d(UI_DUMP_TAG, it) }
+        synchronized(uiDumps) {
+            uiDumps.addLast(dump)
+            while (uiDumps.size > MAX_UI_DUMPS) uiDumps.removeFirst()
         }
     }
 
@@ -384,6 +568,9 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun isCameraAppInForeground(root: AccessibilityNodeInfo): Boolean {
+        // Other apps (YouTube, chats, quick settings) also contain words like "video" or "switch"
+        val pkg = root.packageName?.toString() ?: return false
+        if (pkg !in installedCameraPackages(this)) return false
         // Check if any shutter/capture-like button exists in the current window
         for (desc in shutterDescriptions) {
             val nodes = root.findAccessibilityNodeInfosByText(desc)
@@ -472,11 +659,20 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun zoom(zoomIn: Boolean, steps: Int = 1) {
+        if (zoomInFlight) {
+            pendingZoomSteps += if (zoomIn) steps else -steps
+            Log.d(TAG, "zoom: queued, pending=$pendingZoomSteps")
+            return
+        }
+        zoomInFlight = true
         val (screenWidth, screenHeight) = getScreenSize()
         val centerX = screenWidth / 2f
         val centerY = screenHeight / 2f
         val baseOffset = screenWidth * ZOOM_BASE_OFFSET_FRACTION
-        val offset = baseOffset * steps.coerceIn(1, ZOOM_MAX_STEPS)
+        val offset = minOf(
+            baseOffset * steps.coerceIn(1, ZOOM_MAX_STEPS),
+            screenWidth * ZOOM_MAX_OFFSET_FRACTION
+        )
         val duration = ZOOM_GESTURE_DURATION_MS
 
         // Zoom in = spread outward, zoom out = pinch inward
@@ -497,14 +693,28 @@ class CameraControlService : AccessibilityService() {
             .build()
         val label = if (zoomIn) "in" else "out"
         Log.d(TAG, "zoom: $label steps=$steps offset=$offset")
-        dispatchGesture(gesture, object : GestureResultCallback() {
+        val dispatched = dispatchGesture(gesture, object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
                 Log.d(TAG, "Zoom $label gesture completed")
+                flushPendingZoom()
             }
             override fun onCancelled(gestureDescription: GestureDescription?) {
                 Log.w(TAG, "Zoom $label gesture cancelled")
+                flushPendingZoom()
             }
         }, null)
+        if (!dispatched) {
+            Log.w(TAG, "Zoom $label gesture not dispatched")
+            zoomInFlight = false
+            pendingZoomSteps = 0
+        }
+    }
+
+    private fun flushPendingZoom() {
+        zoomInFlight = false
+        val pending = pendingZoomSteps
+        pendingZoomSteps = 0
+        if (pending != 0) zoom(zoomIn = pending > 0, steps = kotlin.math.abs(pending))
     }
 
     private fun toggleFlash() {
@@ -794,7 +1004,7 @@ class CameraControlService : AccessibilityService() {
                 if (node.isClickable && node.isVisibleToUser) {
                     val result = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                     if (result) {
-                        Log.d(TAG, "Clicked button with text: $desc")
+                        noteClick("Clicked button matching '$desc': desc='${node.contentDescription}' text='${node.text}' id=${node.viewIdResourceName}")
                         node.recycle()
                         rootNode.recycle()
                         return true
@@ -813,7 +1023,7 @@ class CameraControlService : AccessibilityService() {
                 if (contentDesc.contains(desc) || text.contains(desc)) {
                     val result = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                     if (result) {
-                        Log.d(TAG, "Clicked node with contentDescription containing: $desc")
+                        noteClick("Clicked node containing '$desc': desc='${node.contentDescription}' text='${node.text}' id=${node.viewIdResourceName}")
                         recycleNodes(clickable)
                         rootNode.recycle()
                         return true
@@ -830,7 +1040,7 @@ class CameraControlService : AccessibilityService() {
                 if (parent != null && parent.isClickable) {
                     val result = parent.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                     if (result) {
-                        Log.d(TAG, "Clicked parent of node with text: $desc")
+                        noteClick("Clicked parent of node with text: $desc")
                         parent.recycle()
                         node.recycle()
                         rootNode.recycle()
@@ -1094,7 +1304,13 @@ class CameraControlService : AccessibilityService() {
         }
     }
 
+    private fun noteClick(message: String) {
+        Log.d(TAG, message)
+        recordHistory("  $message")
+    }
+
     private fun sendStatusToWatch(status: String) {
+        recordHistory("  -> status $status")
         Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
             for (node in nodes) {
                 messageClient.sendMessage(

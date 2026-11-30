@@ -109,6 +109,14 @@
             app:layout_constraintCircleAngle="120"
             app:layout_constraintCircleRadius="85dp" />
 
+        <TextView
+            android:id="@+id/burstBadge"
+            style="@style/ButtonBadge"
+            android:text="×"
+            android:visibility="gone"
+            app:layout_constraintEnd_toEndOf="@id/btnBurstTimer"
+            app:layout_constraintBottom_toBottomOf="@id/btnBurstTimer" />
+
         <!-- Flash at 5 o'clock (150°) -->
         <ImageButton
             android:id="@+id/btnFlash"
@@ -159,6 +167,12 @@
             app:layout_constraintCircle="@id/btnCapture"
             app:layout_constraintCircleAngle="210"
             app:layout_constraintCircleRadius="85dp" />
+
+        <TextView
+            android:id="@+id/timerBadge"
+            style="@style/ButtonBadge"
+            app:layout_constraintEnd_toEndOf="@id/btnTimer"
+            app:layout_constraintBottom_toBottomOf="@id/btnTimer" />
 
         <!-- Preview at 8 o'clock (240°) -->
         <ImageButton

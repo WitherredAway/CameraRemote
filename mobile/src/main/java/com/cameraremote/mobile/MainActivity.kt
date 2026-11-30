@@ -18,6 +18,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.PackageInfoCompat
 import com.cameraremote.mobile.databinding.ActivityMainBinding
 import com.google.android.gms.wearable.Wearable
 import com.google.android.material.color.DynamicColors
@@ -34,6 +35,7 @@ class MainActivity : AppCompatActivity() {
         private const val TAG = "MainActivity"
         private const val GITHUB_URL = "https://github.com/WitherredAway/CameraRemote"
         private const val DISCORD_URL = "https://discord.gg/gK6wQywwzb"
+        private const val RELEASES_URL = "$GITHUB_URL/releases"
         private const val KOFI_URL = "https://ko-fi.com/wthrr"
         private const val PERMISSION_REQUEST_CODE = 100
     }
@@ -93,29 +95,11 @@ class MainActivity : AppCompatActivity() {
             exportDebugLogs()
         }
 
-        binding.githubButton.setOnClickListener {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL)))
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to open GitHub", e)
-            }
-        }
-
-        binding.discordButton.setOnClickListener {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DISCORD_URL)))
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to open Discord", e)
-            }
-        }
-
-        binding.kofiButton.setOnClickListener {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KOFI_URL)))
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to open Ko-fi", e)
-            }
-        }
+        binding.githubButton.setOnClickListener { openUrl(GITHUB_URL) }
+        binding.changelogButton.setOnClickListener { openUrl(RELEASES_URL) }
+        binding.discordButton.setOnClickListener { openUrl(DISCORD_URL) }
+        binding.troubleshootText.setOnClickListener { openUrl(DISCORD_URL) }
+        binding.kofiButton.setOnClickListener { openUrl(KOFI_URL) }
 
         checkForUpdates()
         requestPermissionsIfNeeded()
@@ -282,6 +266,55 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun openUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to open $url", e)
+        }
+    }
+
+    /** Phone-specific details that change how camera buttons are labelled and found. */
+    private fun appendEnvironmentInfo(sb: StringBuilder) {
+        val enabledServices = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+        sb.appendLine("Accessibility service enabled in settings: ${enabledServices.contains(packageName)}")
+        val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        sb.appendLine("Ignoring battery optimizations: ${pm.isIgnoringBatteryOptimizations(packageName)}")
+        sb.appendLine("Firmware: ${Build.DISPLAY}")
+        sb.appendLine("Security patch: ${Build.VERSION.SECURITY_PATCH}")
+        try {
+            sb.appendLine("Samsung SEM_PLATFORM_INT: ${Build.VERSION::class.java.getField("SEM_PLATFORM_INT").getInt(null)}")
+        } catch (_: Exception) {}
+        try {
+            val oneUi = Class.forName("android.os.SystemProperties")
+                .getMethod("get", String::class.java).invoke(null, "ro.build.version.oneui") as? String
+            if (!oneUi.isNullOrEmpty()) sb.appendLine("ro.build.version.oneui: $oneUi")
+        } catch (_: Exception) {}
+        sb.appendLine("Locale: ${java.util.Locale.getDefault().toLanguageTag()}")
+        val dm = resources.displayMetrics
+        sb.appendLine("Screen: ${dm.widthPixels}x${dm.heightPixels} @ ${dm.densityDpi}dpi")
+        sb.appendLine()
+
+        sb.appendLine("=== CAMERA APPS ===")
+        val defaultCamera = packageManager.resolveActivity(
+            Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), PackageManager.MATCH_DEFAULT_ONLY
+        )?.activityInfo?.packageName
+        sb.appendLine("Default for STILL_IMAGE_CAMERA: ${defaultCamera ?: "(none)"}")
+        val cameraPackages = CameraControlService.installedCameraPackages(this)
+        for (pkg in cameraPackages) {
+            try {
+                val info = packageManager.getPackageInfo(pkg, 0)
+                sb.appendLine("$pkg ${info.versionName} (code ${PackageInfoCompat.getLongVersionCode(info)})")
+            } catch (_: Exception) {
+                sb.appendLine(pkg)
+            }
+        }
+        sb.appendLine()
+
+        sb.appendLine("=== SETTINGS ===")
+        SettingsManager(this).describe().forEach { (key, value) -> sb.appendLine("$key = $value") }
+    }
+
     private fun exportDebugLogs() {
         Toast.makeText(this, "Collecting logcat logs...", Toast.LENGTH_SHORT).show()
         scope.launch {
@@ -300,6 +333,16 @@ class MainActivity : AppCompatActivity() {
                     sb.appendLine("App version: ${pInfo.versionName} (code ${pInfo.longVersionCode})")
                 } catch (_: Exception) {}
                 sb.appendLine("Accessibility service running: ${CameraControlService.isRunning}")
+                appendEnvironmentInfo(sb)
+                sb.appendLine()
+
+                sb.appendLine("=== WATCH COMMAND HISTORY (recent) ===")
+                sb.appendLine(CameraControlService.getCommandHistory())
+                sb.appendLine()
+
+                // Every button/label seen on the camera screen around recent commands
+                sb.appendLine("=== CAMERA UI DUMPS (recent) ===")
+                sb.appendLine(CameraControlService.getRecentUiDumps())
                 sb.appendLine()
 
                 // Phone logcat — capture logs from this app's process
