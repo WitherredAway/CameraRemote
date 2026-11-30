@@ -517,6 +517,8 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun isCameraAppInForeground(root: AccessibilityNodeInfo): Boolean {
+        // Our own screens (e.g. settings) contain words like "Shutter" but aren't a camera
+        if (root.packageName?.toString() == packageName) return false
         // Check if any shutter/capture-like button exists in the current window
         for (desc in shutterDescriptions) {
             val nodes = root.findAccessibilityNodeInfosByText(desc)
