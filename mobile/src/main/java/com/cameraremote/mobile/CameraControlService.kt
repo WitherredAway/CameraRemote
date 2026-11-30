@@ -305,6 +305,10 @@ class CameraControlService : AccessibilityService() {
         val sb = StringBuilder()
         if (rootNode == null) {
             sb.appendLine("--- [$time] $label: no active window ---")
+        } else if (!isCameraAppInForeground(rootNode)) {
+            // Don't record other apps' screen content (messages etc.) in shareable logs
+            sb.appendLine("--- [$time] $label: package=${rootNode.packageName} is not a camera app, contents skipped ---")
+            rootNode.recycle()
         } else {
             val all = findAllNodes(rootNode)
             sb.appendLine("--- [$time] $label: package=${rootNode.packageName} nodes=${all.size} ---")
