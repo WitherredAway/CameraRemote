@@ -107,7 +107,7 @@ class CameraControlService : AccessibilityService() {
         "video", "record", "video mode", "switch to video",
         "start recording", "record video", "movie", "camcorder"
     )
-    private val videoModeLabels = listOf("video", "video mode", "movie", "record video")
+    private val videoModeLabels = listOf("video", "video mode", "movie")
     private val photoModeDescriptions = listOf(
         "photo", "photo mode", "switch to photo", "camera mode"
     )
