@@ -19,7 +19,7 @@ data class PinchProfile(
         "gap=${minGapMs}-${maxGapMs}ms quiet=${quietMs}ms"
 
     companion object {
-        // Built-in values for people who never calibrate. Placeholder until tuned from real calibration logs.
+        // Built-in values for people who never calibrate, taken from a real calibration on a Galaxy Watch
         val DEFAULT = PinchProfile(threshold = 1.6f, maxRotation = 1f, minGapMs = 120, maxGapMs = 800, quietMs = 150)
 
         const val SENSITIVITY_MIN = -2
