@@ -20,7 +20,7 @@ data class PinchProfile(
 
     companion object {
         // Built-in values for people who never calibrate. Placeholder until tuned from real calibration logs.
-        val DEFAULT = PinchProfile(threshold = 2f, maxRotation = 2f, minGapMs = 80, maxGapMs = 450, quietMs = 150)
+        val DEFAULT = PinchProfile(threshold = 2f, maxRotation = 2f, minGapMs = 120, maxGapMs = 800, quietMs = 150)
 
         const val SENSITIVITY_MIN = -2
         const val SENSITIVITY_MAX = 2

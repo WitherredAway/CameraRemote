@@ -23,10 +23,6 @@ object PinchCalibration {
     private const val MIN_GAP_FLOOR_MS = 40L
     private const val ROTATION_MARGIN = 1.5f
     private const val MIN_MAX_ROTATION = 0.5f
-    private const val MAX_GAP_CAP_MS = 800L
-    private const val MIN_WINDOW_MS = 150L
-    private const val MIN_GAP_FRACTION = 0.6f
-    private const val MAX_GAP_FRACTION = 1.5f
     /** A "no" in try it never raises the threshold past the weaker tap of this share of your real pinches. */
     private const val KEEP_PINCHES_PERCENTILE = 0.1f
     /** A "missed one" in try it lowers the threshold by this much. */
@@ -77,9 +73,9 @@ object PinchCalibration {
                 .coerceAtLeast(movementLevel * MARGIN)
                 .coerceAtMost(typical * OVERLAP_FRACTION)
         )
-        val minGap = maxOf(MIN_GAP_FLOOR_MS, (pinches.minOf { it.gapMs } * MIN_GAP_FRACTION).toLong())
-        val maxGap = maxOf(minGap + MIN_WINDOW_MS, minOf(MAX_GAP_CAP_MS, (pinches.maxOf { it.gapMs } * MAX_GAP_FRACTION).toLong()))
-        val profile = PinchProfile(threshold, maxRotation, minGap, maxGap, PinchProfile.DEFAULT.quietMs)
+        // The gap window stays fixed, so slow calibration pinches can't block fast ones later
+        val default = PinchProfile.DEFAULT
+        val profile = PinchProfile(threshold, maxRotation, default.minGapMs, default.maxGapMs, default.quietMs)
         return Result(profile, overlaps, typical, movementLevel)
     }
 
