@@ -71,6 +71,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private const val PINCH_SUPPRESS_MS = 300L
         private const val BUTTON_NAME_MS = 1500L
         private const val PHOTO_ONLY = "Photo only"
+        private const val PHONE_MODE_PREFIX = "mode_"
         private val RECORDING_ENDED_STATUSES = setOf("camera_opened", "photo_mode", "gallery_opened")
 
         // Message/Data paths
@@ -695,10 +696,36 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         }
     }
 
+    /**
+     * The phone saw the camera's mode change on screen, often by hand on the phone.
+     * Updates quietly, no buzz, and a recording picks up at its real elapsed time.
+     */
+    private fun followPhoneMode(mode: String) {
+        val recording = mode.startsWith("recording")
+        val elapsedSeconds = mode.substringAfter(':', "0").toLongOrNull() ?: 0L
+        runOnUiThread {
+            isVideoMode = mode != "photo"
+            if (recording && !isRecording) {
+                isRecording = true
+                recordingStartTime = System.currentTimeMillis() - elapsedSeconds * MS_PER_SECOND
+                recordingTimerHandler.removeCallbacks(recordingTimerRunnable)
+                recordingTimerHandler.post(recordingTimerRunnable)
+            } else if (!recording && isRecording) {
+                isRecording = false
+                recordingTimerHandler.removeCallbacks(recordingTimerRunnable)
+                binding.tvStatus.text = formatStatus("recording_stopped")
+            }
+        }
+    }
+
     override fun onMessageReceived(messageEvent: MessageEvent) {
         if (messageEvent.path == PATH_STATUS) {
             val status = String(messageEvent.data)
             Log.d(TAG, "Status received from phone: $status")
+            if (status.startsWith(PHONE_MODE_PREFIX)) {
+                followPhoneMode(status.removePrefix(PHONE_MODE_PREFIX))
+                return
+            }
             if (status == "captured") captureCount++
             when (status) {
                 "video_camera_opened", "recording_started" -> isVideoMode = true
