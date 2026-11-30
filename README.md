@@ -80,7 +80,7 @@ Perfect for group photos, tripod shots, vlogging, or any time your phone is out 
 ### Phone
 - **Settings** — burst count, haptics, countdown beep and pinch sensitivity, synced to the watch
 - **Updates** — check for and install new versions from GitHub releases
-- **Debug logs** — not working? Export Debug Logs and post the file in the [Discord](https://discord.gg/gK6wQywwzb), saying which button, what you expected and what happened
+- **Debug logs** — not working? Export Debug Logs and post both files (logs + labels) in the [Discord](https://discord.gg/gK6wQywwzb), saying which button, what you expected and what happened
 
 ---
 
