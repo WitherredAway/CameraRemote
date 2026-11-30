@@ -263,12 +263,12 @@ class DoublePinchDetector(
     }
 
     private fun onSample(timeMs: Long, score: Float, rotation: Float) {
+        // Tick before a new run starts, so motion beginning right after the quiet doesn't hold the double back
+        val betweenRuns = !picker.inPeak
         val peak = picker.feed(timeMs, score, rotation)
         if (timeMs < ignoreUntil) return
-        if (peak == null) {
-            if (!picker.inPeak) rule.tick(timeMs)
-            return
-        }
+        if (betweenRuns) rule.tick(timeMs)
+        if (peak == null) return
         synchronized(recent) {
             recent.addLast(peak)
             while (timeMs - recent.first().timeMs > RECENT_MS) recent.removeFirst()
