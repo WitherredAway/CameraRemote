@@ -172,6 +172,7 @@ class CameraControlService : AccessibilityService() {
     private var lastCameraDetected = false
     private var cameraPackage: String? = null
     private var lastScreen: CameraScreen? = null
+    private var pendingScreen: CameraScreen? = null
     private var screenCheckPending = false
     private var lastFlashText: String? = null
     private val screenCheck = Runnable { reportScreenChange() }
@@ -192,6 +193,7 @@ class CameraControlService : AccessibilityService() {
                 lastCameraDetected = false
                 cameraPackage = null
                 lastScreen = null
+                pendingScreen = null
             }
         }
         if (lastCameraDetected && event?.packageName?.toString() == cameraPackage && !screenCheckPending) {
@@ -210,10 +212,23 @@ class CameraControlService : AccessibilityService() {
         }
         reportFlashChange(root)
         val screen = readCameraScreen(root)
+        if (screen == lastScreen) pendingScreen = null
         if (screen == null || screen == lastScreen) {
             root.recycle()
             return
         }
+        // Mode animations show in-between frames (e.g. "Take picture" under "Video, Mode"),
+        // so a new mode only counts once it reads the same twice in a row
+        if (screen != pendingScreen) {
+            pendingScreen = screen
+            root.recycle()
+            if (!screenCheckPending) {
+                screenCheckPending = true
+                handler.postDelayed(screenCheck, SCREEN_CHECK_DELAY_MS)
+            }
+            return
+        }
+        pendingScreen = null
         val elapsed = if (screen.isRecording) recordingElapsedSeconds(root) else 0
         root.recycle()
         lastScreen = screen
