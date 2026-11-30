@@ -74,6 +74,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private const val CANCEL_BADGE = "\u00D7"
         private const val PATH_STATUS = "/camera_remote/status"
         private const val PATH_SETTINGS = "/camera_remote/settings"
+        private const val PATH_PINCH = "/camera_remote/pinch"
         private const val PATH_PREVIEW = "/camera_remote/preview"
 
         // Zoom
@@ -107,6 +108,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private var hapticDurationMs = DEFAULT_HAPTIC_DURATION_MS.toLong()
     private var vibrateOnCountdown = true
     private var pinchShutterEnabled = false
+        set(value) { field = value; updatePinchButton() }
     private var pinchSensitivity = 0
     private var pinchUsesTimer = true
     private var pinchDetector: DoublePinchDetector? = null
@@ -296,6 +298,33 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             .apply()
     }
 
+    private fun updatePinchButton() {
+        if (!::binding.isInitialized) return
+        binding.btnPinch.setBackgroundResource(if (pinchShutterEnabled) R.drawable.bg_btn_pinch_on else R.drawable.bg_btn_pinch_off)
+        binding.btnPinch.contentDescription = if (pinchShutterEnabled) "Double pinch on" else "Double pinch off"
+    }
+
+    /** Flips double pinch here and tells the phone, so its next settings sync doesn't flip it back. */
+    private fun togglePinch() {
+        vibrate()
+        pinchShutterEnabled = !pinchShutterEnabled
+        Log.d(TAG, "Pinch toggled on watch: enabled=$pinchShutterEnabled")
+        saveSettingsLocally()
+        updatePinchDetector()
+        binding.tvStatus.text = if (pinchShutterEnabled) "Pinch on" else "Pinch off"
+        val data = (if (pinchShutterEnabled) "on" else "off").toByteArray()
+        scope.launch {
+            try {
+                val mc = messageClient ?: return@launch
+                for (node in Wearable.getNodeClient(this@RemoteActivity).connectedNodes.await()) {
+                    mc.sendMessage(node.id, PATH_PINCH, data).await()
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to send pinch toggle", e)
+            }
+        }
+    }
+
     /** Runs double pinch detection only while the remote is in front and the setting is on. */
     private fun updatePinchDetector() {
         pinchDetector?.stop()
@@ -418,6 +447,9 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
         // Video mode
         bindButton(binding.btnVideo, "open_video", "Video")
+
+        binding.btnPinch.setOnClickListener { togglePinch() }
+        updatePinchButton()
 
         // Help button
         binding.btnHelp.setOnClickListener {

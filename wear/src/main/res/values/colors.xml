@@ -30,6 +30,8 @@
     <color name="shutter_record">#E53935</color>
     <color name="btn_preview">#CE93D8</color>
     <color name="btn_help">#B0BEC5</color>
+    <color name="btn_pinch_on">#69F0AE</color>
+    <color name="btn_pinch_off">#757575</color>
 
     <!-- Ripple colors -->
     <color name="ripple_dark">#30000000</color>
