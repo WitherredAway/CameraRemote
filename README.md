@@ -31,7 +31,7 @@ Perfect for group photos, tripod shots, vlogging, or any time your phone is out 
 - **Toggle Flash** — cycle through flash modes with smart submenu detection
 - **Switch Camera** — toggle between front and rear cameras
 - **Bezel Zoom** — rotate the watch bezel to zoom in/out with speed-proportional acceleration
-- **Back / Double Pinch Shutter** — the watch back button takes a photo; select-type key events (e.g. Galaxy Watch double pinch, D-pad center, Enter) also trigger the shutter (experimental)
+- **Back / Double Pinch Shutter** — the watch back button takes a photo; select-type key events (e.g. Galaxy Watch double pinch, D-pad center, Enter) also trigger the shutter (experimental); turn this off with Settings > Pinch to Capture
 - **Burst Capture** — long-press shutter for rapid photos with click-confirmed sequencing (each shot waits for shutter confirmation before the next)
 - **Burst Timer** — countdown timer followed by burst capture
 - **Photo Preview** — view captured photos on the watch with save/delete options

@@ -389,6 +389,15 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:text="Back button: Shutter\nDouble pinch: Shutter (experimental)\nTurn off in phone app: Settings > Pinch to Capture"
+                android:textColor="#B0B0B0"
+                android:textSize="11sp"
+                android:lineSpacingExtra="2dp"
+                android:layout_marginBottom="6dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:text="During video recording:\nShutter stops the recording\nTimer shows elapsed time"
                 android:textColor="#B0B0B0"
                 android:textSize="11sp"
