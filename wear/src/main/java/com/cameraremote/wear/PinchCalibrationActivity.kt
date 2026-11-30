@@ -242,6 +242,7 @@ class PinchCalibrationActivity : AppCompatActivity() {
         unanswered = null
         falsePositives.clear()
         yesPinches.clear()
+        detected = 0
         missedCount = 0
         startTest(calibrated.profile)
     }
@@ -250,7 +251,6 @@ class PinchCalibrationActivity : AppCompatActivity() {
 
     private fun startTest(profile: PinchProfile) {
         detector?.stop()
-        detected = 0
         detector = DoublePinchDetector(this, profile, sensitivity()) { first, second ->
             handler.post { onTestPinch(PinchCalibration.DoublePinch(first, second)) }
         }.also { it.start() }
