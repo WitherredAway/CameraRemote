@@ -175,7 +175,8 @@ class DoublePinchRule(
         }
         pending?.let { (a, b) ->
             when {
-                isEcho(peak.strength, minOf(a.strength, b.strength)) -> log("echo ignored: ${peak.describe()}")
+                isEcho(peak.strength, minOf(a.strength, b.strength)) && peak.timeMs - b.timeMs <= b.durationMs + ECHO_MS ->
+                    log("echo ignored: ${peak.describe()}")
                 // The "second tap" was the first one's echo, and this is the real second tap
                 isEcho(b.strength, a.strength) && peak.timeMs - a.timeMs <= profile.maxGapMs -> {
                     pending = a to peak
@@ -226,6 +227,8 @@ class DoublePinchRule(
     private companion object {
         /** A peak weaker than this share of a tap is that tap ringing, not a new one. */
         const val ECHO_FRACTION = 0.75f
+        /** Echoes ring out within this long after a tap ends; anything later is new motion. */
+        const val ECHO_MS = 150L
     }
 }
 
