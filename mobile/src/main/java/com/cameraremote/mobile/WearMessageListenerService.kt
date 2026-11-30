@@ -15,6 +15,7 @@ class WearMessageListenerService : WearableListenerService() {
         private const val PATH_CAMERA_REMOTE = "/camera_remote"
         private const val PATH_CAMERA_REMOTE_STATUS = "/camera_remote/status"
         private const val PATH_PINCH = "/camera_remote/pinch"
+        private const val PATH_PRESENCE = "/camera_remote/presence"
         private const val COMMAND_OPEN_CAMERA = "open_camera"
         private const val COMMAND_OPEN_VIDEO = "open_video"
         private const val STATUS_VIDEO_CAMERA_OPENED = "video_camera_opened"
@@ -35,6 +36,13 @@ class WearMessageListenerService : WearableListenerService() {
 
     override fun onMessageReceived(messageEvent: MessageEvent) {
         Log.d(TAG, "onMessageReceived: path=${messageEvent.path}, dataSize=${messageEvent.data.size}")
+        if (messageEvent.path == PATH_PRESENCE) {
+            val open = String(messageEvent.data) == "open"
+            CameraControlService.instance?.let { service ->
+                Handler(Looper.getMainLooper()).post { service.onRemotePresence(open) }
+            }
+            return
+        }
         if (messageEvent.path == PATH_PINCH) {
             val enabled = String(messageEvent.data) == "on"
             Log.d(TAG, "Watch toggled double pinch: enabled=$enabled")

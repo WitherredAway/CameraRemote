@@ -37,6 +37,11 @@ class CameraControlService : AccessibilityService() {
             private set
         val isRunning: Boolean get() = instance != null
 
+        // The watch repeats "open" every 30s, so a remote that died without saying "closed" times out
+        private const val REMOTE_TIMEOUT_MS = 90_000L
+        @Volatile private var remoteOpenAt = 0L
+        val isRemoteOpen: Boolean get() = System.currentTimeMillis() - remoteOpenAt < REMOTE_TIMEOUT_MS
+
         private const val UI_DUMP_AFTER_COMMAND_DELAY_MS = 1200L
         // Camera screens change constantly, so mode checks are batched to at most 2 a second
         private const val SCREEN_CHECK_DELAY_MS = 500L
@@ -179,31 +184,55 @@ class CameraControlService : AccessibilityService() {
     private val screenCheck = Runnable { reportScreenChange() }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (!isRemoteOpen) return
         if (event?.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
             onToast(event)
             return
         }
         // Detect when camera app opens/closes and notify watch
-        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val root = rootInActiveWindow ?: return
-            val isCameraApp = isCameraAppInForeground(root)
-            val pkg = root.packageName?.toString()
-            root.recycle()
-            if (isCameraApp && !lastCameraDetected) {
-                lastCameraDetected = true
-                cameraPackage = pkg
-                sendStatusToWatch("camera_detected")
-                handler.postDelayed({ captureUiDump("camera detected") }, UI_DUMP_AFTER_COMMAND_DELAY_MS)
-            } else if (!isCameraApp && lastCameraDetected) {
-                lastCameraDetected = false
-                cameraPackage = null
-                lastScreen = null
-                pendingScreen = null
-            }
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) checkForegroundApp()
+        if (lastCameraDetected && event?.packageName?.toString() == cameraPackage) scheduleScreenCheck()
+    }
+
+    private fun checkForegroundApp() {
+        val root = rootInActiveWindow ?: return
+        val isCameraApp = isCameraAppInForeground(root)
+        val pkg = root.packageName?.toString()
+        root.recycle()
+        if (isCameraApp && !lastCameraDetected) {
+            lastCameraDetected = true
+            cameraPackage = pkg
+            sendStatusToWatch("camera_detected")
+            handler.postDelayed({ captureUiDump("camera detected") }, UI_DUMP_AFTER_COMMAND_DELAY_MS)
+        } else if (!isCameraApp && lastCameraDetected) {
+            forgetCamera()
         }
-        if (lastCameraDetected && event?.packageName?.toString() == cameraPackage && !screenCheckPending) {
-            screenCheckPending = true
-            handler.postDelayed(screenCheck, SCREEN_CHECK_DELAY_MS)
+    }
+
+    private fun forgetCamera() {
+        lastCameraDetected = false
+        cameraPackage = null
+        lastScreen = null
+        pendingScreen = null
+    }
+
+    private fun scheduleScreenCheck() {
+        if (screenCheckPending) return
+        screenCheckPending = true
+        handler.postDelayed(screenCheck, SCREEN_CHECK_DELAY_MS)
+    }
+
+    /** Camera events are ignored until the watch remote opens, then the current screen is read fresh. */
+    fun onRemotePresence(open: Boolean) {
+        val wasOpen = isRemoteOpen
+        remoteOpenAt = if (open) System.currentTimeMillis() else 0L
+        Log.d(TAG, "Watch remote ${if (open) "open" else "closed"}")
+        if (open == wasOpen) return
+        recordHistory("remote ${if (open) "open" else "closed"}")
+        forgetCamera()
+        if (open) {
+            checkForegroundApp()
+            if (lastCameraDetected) scheduleScreenCheck()
         }
     }
 
@@ -239,10 +268,7 @@ class CameraControlService : AccessibilityService() {
         if (screen != pendingScreen) {
             pendingScreen = screen
             root.recycle()
-            if (!screenCheckPending) {
-                screenCheckPending = true
-                handler.postDelayed(screenCheck, SCREEN_CHECK_DELAY_MS)
-            }
+            scheduleScreenCheck()
             return
         }
         pendingScreen = null
@@ -339,6 +365,8 @@ class CameraControlService : AccessibilityService() {
     fun handleCommand(command: String) {
         Log.d(TAG, "handleCommand: $command")
         recordHistory("command $command")
+        // A command means the remote is open, even if its "open" got lost
+        onRemotePresence(true)
 
         // Parse zoom commands with steps: "zoom_in:3" or "zoom_out:2"
         // Handle delete_preview with URI parameter
