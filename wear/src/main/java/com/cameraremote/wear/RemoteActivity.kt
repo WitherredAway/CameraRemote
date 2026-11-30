@@ -45,7 +45,6 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
         // Defaults
         private const val DEFAULT_HAPTIC_DURATION_MS = 15
-        private const val DEFAULT_TIMER_SECONDS = 3
 
         // Timing
         private const val RECORDING_TIMER_INTERVAL_MS = 500L
@@ -54,17 +53,15 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private const val MS_PER_SECOND = 1000L
         private const val SECONDS_PER_MINUTE = 60
 
-        // Timer duration cycle (long-press to cycle)
-        private val TIMER_DURATION_OPTIONS = intArrayOf(3, 5, 10)
+        // Timer button cycle, 0 = off
+        private val TIMER_OPTIONS = intArrayOf(0, 3, 5, 10)
 
         // SharedPreferences
         private const val PREFS_NAME = "watch_settings"
         private const val KEY_HAPTIC_DURATION = "haptic_duration_ms"
-        private const val KEY_TIMER_SECONDS = "default_timer_seconds"
         private const val KEY_VIBRATE_COUNTDOWN = "vibrate_on_countdown"
         private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
         private const val KEY_PINCH_SENSITIVITY = "pinch_sensitivity"
-        private const val KEY_PINCH_USES_TIMER = "pinch_uses_timer"
 
         // Our own buzzes and screen taps jolt the watch too, so pinch detection skips them
         private const val PINCH_SUPPRESS_MS = 300L
@@ -97,20 +94,20 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private val scope = CoroutineScope(Dispatchers.IO + scopeJob)
     private var vibrator: Vibrator? = null
     private var messageClient: MessageClient? = null
-    private var timerSeconds = DEFAULT_TIMER_SECONDS
+    // Not saved, so the timer is off every time the app opens
+    private var timerSeconds = 0
         set(value) {
             field = value
             updateTimerButton()
         }
     private var countdownTimer: CountDownTimer? = null
     private var isCountdownActive = false
-        set(value) { field = value; updateTimerButton() }
+        set(value) { field = value; updateShutterIcon() }
     private var hapticDurationMs = DEFAULT_HAPTIC_DURATION_MS.toLong()
     private var vibrateOnCountdown = true
     private var pinchShutterEnabled = false
         set(value) { field = value; updatePinchButton() }
     private var pinchSensitivity = 0
-    private var pinchUsesTimer = true
     private var pinchDetector: DoublePinchDetector? = null
     private var isActive = false
     private var captureCount = 0
@@ -122,9 +119,9 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private var isVideoMode = false
         set(value) { field = value; updateShutterIcon() }
     private var isBursting = false
-        set(value) { field = value; updateBurstButton() }
+        set(value) { field = value; updateBurstButton(); updateShutterIcon() }
     private var isBurstCountdown = false
-        set(value) { field = value; updateBurstButton(); updateTimerButton() }
+        set(value) { field = value; updateBurstButton() }
     private var wakeLock: PowerManager.WakeLock? = null
     private var recordingStartTime = 0L
     private val recordingTimerHandler = Handler(Looper.getMainLooper())
@@ -198,15 +195,19 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         Log.d(TAG, "onCreate completed")
     }
 
-    /** Shutter shows a red dot in video mode and a red square while recording. */
+    /** Shutter shows a red dot in video mode, a red square while recording, and turns red with a × while it cancels. */
     private fun updateShutterIcon() = runOnUiThread {
+        val cancels = isCountdownActive || isBursting
+        binding.btnCapture.setBackgroundResource(if (cancels) R.drawable.bg_btn_shutter_cancel else R.drawable.bg_btn_shutter)
         binding.btnCapture.setImageResource(
             when {
+                cancels -> R.drawable.ic_shutter_cancel
                 isRecording -> R.drawable.ic_shutter_stop
                 isVideoMode -> R.drawable.ic_shutter_record
                 else -> 0
             }
         )
+        binding.btnCapture.contentDescription = if (cancels) "Cancel" else "Capture"
     }
 
     private fun cancelBurst() {
@@ -221,10 +222,16 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
     private fun updateTimerButton() {
         if (!::binding.isInitialized) return
-        showCancellable(
-            binding.btnTimer, binding.timerBadge, isCountdownActive && !isBurstCountdown,
-            R.drawable.bg_btn_timer, timerSeconds.toString(), "Timer", "Cancel timer"
-        )
+        val on = timerSeconds > 0
+        showToggle(binding.btnTimer, on, R.drawable.bg_btn_timer)
+        binding.timerBadge.text = timerSeconds.toString()
+        binding.timerBadge.visibility = if (on) View.VISIBLE else View.GONE
+        binding.btnTimer.contentDescription = if (on) "Timer ${timerSeconds}s" else "Timer off"
+    }
+
+    /** Mode buttons are gray when off and their own color when on. */
+    private fun showToggle(button: ImageButton, on: Boolean, onBackground: Int) {
+        button.setBackgroundResource(if (on) onBackground else R.drawable.bg_btn_off)
     }
 
     /** A button turns red with a cross badge while what it started can be cancelled. */
@@ -236,24 +243,27 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         button.contentDescription = if (active) cancelLabel else idleLabel
     }
 
+    /** The one shutter path for the button, the back button and double pinch. */
     private fun triggerShutter() {
         vibrate()
-        if (isBursting) {
-            cancelBurst()
-        } else {
-            sendCommand("capture")
+        when {
+            isCountdownActive -> cancelCountdown()
+            isBursting -> cancelBurst()
+            // Stopping a recording never waits for the timer
+            isRecording || timerSeconds == 0 -> fireShutter()
+            else -> startCountdown()
         }
     }
+
+    private fun fireShutter() = sendCommand("capture")
 
     private fun loadSyncedSettings() {
         // Load from local cache first
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         hapticDurationMs = prefs.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
-        timerSeconds = prefs.getInt(KEY_TIMER_SECONDS, DEFAULT_TIMER_SECONDS)
         vibrateOnCountdown = prefs.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
         pinchShutterEnabled = prefs.getBoolean(KEY_PINCH_SHUTTER, false)
         pinchSensitivity = prefs.getInt(KEY_PINCH_SENSITIVITY, 0)
-        pinchUsesTimer = prefs.getBoolean(KEY_PINCH_USES_TIMER, true)
         updatePinchDetector()
 
         // Then try to load latest from DataClient
@@ -274,33 +284,29 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
     private fun applySyncedSettings(dataMap: DataMap, source: String) {
         hapticDurationMs = dataMap.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
-        timerSeconds = dataMap.getInt(KEY_TIMER_SECONDS, DEFAULT_TIMER_SECONDS)
         vibrateOnCountdown = dataMap.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
         val pinchChanged = pinchShutterEnabled != dataMap.getBoolean(KEY_PINCH_SHUTTER, false) ||
             pinchSensitivity != dataMap.getInt(KEY_PINCH_SENSITIVITY, 0)
         pinchShutterEnabled = dataMap.getBoolean(KEY_PINCH_SHUTTER, false)
         pinchSensitivity = dataMap.getInt(KEY_PINCH_SENSITIVITY, 0)
-        pinchUsesTimer = dataMap.getBoolean(KEY_PINCH_USES_TIMER, true)
         saveSettingsLocally()
-        Log.d(TAG, "$source: haptic=${hapticDurationMs}ms, timer=${timerSeconds}s, vibrateCountdown=$vibrateOnCountdown, " +
-            "pinch=$pinchShutterEnabled, pinchSensitivity=$pinchSensitivity, pinchUsesTimer=$pinchUsesTimer")
+        Log.d(TAG, "$source: haptic=${hapticDurationMs}ms, vibrateCountdown=$vibrateOnCountdown, " +
+            "pinch=$pinchShutterEnabled, pinchSensitivity=$pinchSensitivity")
         if (pinchChanged) updatePinchDetector()
     }
 
     private fun saveSettingsLocally() {
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
             .putInt(KEY_HAPTIC_DURATION, hapticDurationMs.toInt())
-            .putInt(KEY_TIMER_SECONDS, timerSeconds)
             .putBoolean(KEY_VIBRATE_COUNTDOWN, vibrateOnCountdown)
             .putBoolean(KEY_PINCH_SHUTTER, pinchShutterEnabled)
             .putInt(KEY_PINCH_SENSITIVITY, pinchSensitivity)
-            .putBoolean(KEY_PINCH_USES_TIMER, pinchUsesTimer)
             .apply()
     }
 
     private fun updatePinchButton() {
         if (!::binding.isInitialized) return
-        binding.btnPinch.setBackgroundResource(if (pinchShutterEnabled) R.drawable.bg_btn_pinch_on else R.drawable.bg_btn_pinch_off)
+        showToggle(binding.btnPinch, pinchShutterEnabled, R.drawable.bg_btn_pinch_on)
         binding.btnPinch.contentDescription = if (pinchShutterEnabled) "Double pinch on" else "Double pinch off"
     }
 
@@ -332,13 +338,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         if (!isActive || !pinchShutterEnabled) return
         pinchDetector = DoublePinchDetector(this, PinchProfile.load(this), pinchSensitivity) { _, _ ->
             runOnUiThread {
-                if (pinchUsesTimer) {
-                    Log.d(TAG, "Double pinch -> timer")
-                    toggleCountdown()
-                } else {
-                    Log.d(TAG, "Double pinch -> shutter")
-                    triggerShutter()
-                }
+                Log.d(TAG, "Double pinch -> shutter")
+                triggerShutter()
             }
         }.also { it.start() }
     }
@@ -413,16 +414,9 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             binding.tvStatus.text = "Deleted"
         }
 
-        // Shutter: tap to capture (or cancel burst if bursting), long-press for burst mode
         binding.btnCapture.setOnClickListener {
-            vibrate()
-            if (isBursting) {
-                Log.d(TAG, "Shutter clicked: cancelling burst")
-                cancelBurst()
-            } else {
-                Log.d(TAG, "Shutter clicked: capture")
-                sendCommand("capture")
-            }
+            Log.d(TAG, "Shutter clicked")
+            triggerShutter()
         }
         binding.btnCapture.setOnLongClickListener {
             vibrate()
@@ -457,33 +451,18 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             startActivity(Intent(this, HelpActivity::class.java))
         }
 
-        // Timer: tap to start/cancel countdown, long-press to change duration
-        binding.btnTimer.setOnClickListener { toggleCountdown() }
-        binding.btnTimer.setOnLongClickListener {
-            timerSeconds = when (timerSeconds) {
-                3 -> 5
-                5 -> 10
-                else -> 3
-            }
+        // Timer: tap cycles off -> 3 -> 5 -> 10, and the shutter counts down from it
+        binding.btnTimer.setOnClickListener {
             vibrate()
-            binding.tvStatus.text = "Timer: ${timerSeconds}s"
-            true
+            timerSeconds = TIMER_OPTIONS[(TIMER_OPTIONS.indexOf(timerSeconds) + 1) % TIMER_OPTIONS.size]
+            Log.d(TAG, "Timer set to ${timerSeconds}s")
+            binding.tvStatus.text = if (timerSeconds > 0) "Timer ${timerSeconds}s" else "Timer off"
         }
-    }
-
-    /** The timer button: starts a countdown, or cancels the running one. */
-    private fun toggleCountdown() {
-        vibrate()
-        if (isCountdownActive) {
-            Log.d(TAG, "Timer: cancelling countdown")
-            cancelCountdown()
-        } else {
-            Log.d(TAG, "Timer: starting ${timerSeconds}s countdown")
-            startCountdown()
-        }
+        updateTimerButton()
     }
 
     private fun startCountdown() {
+        Log.d(TAG, "Timer: starting ${timerSeconds}s countdown")
         countdownTimer?.cancel()
         isBurstCountdown = false
         isCountdownActive = true
@@ -502,7 +481,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
                     binding.tvStatus.text = "Capturing..."
                 }
                 vibrate()
-                sendCommand("capture")
+                fireShutter()
             }
         }.start()
     }

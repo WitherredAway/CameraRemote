@@ -80,7 +80,7 @@
             android:id="@+id/btnPinch"
             android:layout_width="34dp"
             android:layout_height="34dp"
-            android:background="@drawable/bg_btn_pinch_off"
+            android:background="@drawable/bg_btn_off"
             android:src="@drawable/ic_pinch"
             android:tint="#000000"
             android:scaleType="centerInside"
