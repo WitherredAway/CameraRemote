@@ -513,6 +513,11 @@ class CameraControlService : AccessibilityService() {
      * Snapshot every labelled node on the current screen (package, view id, description,
      * text, class, state, bounds), log it under [UI_DUMP_TAG] and keep it for log export.
      */
+    private val labelCatalog by lazy { LabelCatalog(this) }
+
+    private fun appVersion(pkg: String): String =
+        try { "v" + packageManager.getPackageInfo(pkg, 0).versionName } catch (_: Exception) { "v?" }
+
     private fun captureUiDump(label: String) {
         val rootNode = try { rootInActiveWindow } catch (e: Exception) { null }
         val time = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())
@@ -527,6 +532,7 @@ class CameraControlService : AccessibilityService() {
             val all = findAllNodes(rootNode)
             sb.appendLine("--- [$time] $label: package=${rootNode.packageName} nodes=${all.size} ---")
             var i = 0
+            val labels = mutableListOf<String>()
             for (node in all) {
                 val desc = node.contentDescription?.toString() ?: ""
                 val text = node.text?.toString() ?: ""
@@ -543,7 +549,10 @@ class CameraControlService : AccessibilityService() {
                     if (!node.isVisibleToUser) add("hidden")
                 }.joinToString(",")
                 sb.appendLine("  [${i++}] desc=\"$desc\" text=\"$text\" id=$id class=$cls [$flags] bounds=${bounds.toShortString()}")
+                labels.add("desc=\"$desc\" text=\"$text\" id=$id class=$cls" + if (node.isClickable) " [button]" else "")
             }
+            val app = rootNode.packageName?.toString() ?: "unknown"
+            labelCatalog.add("$app ${appVersion(app)}", lastScreen?.name?.lowercase() ?: "unknown", labels)
             recycleNodes(all)
             rootNode.recycle()
         }
