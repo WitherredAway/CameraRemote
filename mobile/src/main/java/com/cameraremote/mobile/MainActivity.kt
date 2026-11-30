@@ -18,6 +18,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.PackageInfoCompat
 import com.cameraremote.mobile.databinding.ActivityMainBinding
 import com.google.android.gms.wearable.Wearable
 import com.google.android.material.color.DynamicColors
@@ -303,7 +304,7 @@ class MainActivity : AppCompatActivity() {
         for (pkg in cameraPackages) {
             try {
                 val info = packageManager.getPackageInfo(pkg, 0)
-                sb.appendLine("$pkg ${info.versionName} (code ${info.longVersionCode})")
+                sb.appendLine("$pkg ${info.versionName} (code ${PackageInfoCompat.getLongVersionCode(info)})")
             } catch (_: Exception) {
                 sb.appendLine(pkg)
             }
