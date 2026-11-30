@@ -362,7 +362,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Tap: on/off. When on, the shutter fires a burst\nResets when the app opens"
+                        android:text="Tap: on/off. When on, the shutter fires a burst\nResets when the app opens\nIn video it pauses and resumes while recording"
                         android:textColor="#B0B0B0"
                         android:textSize="11sp"
                         android:lineSpacingExtra="2dp" />
