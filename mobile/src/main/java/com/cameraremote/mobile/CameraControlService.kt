@@ -137,6 +137,7 @@ class CameraControlService : AccessibilityService() {
         "start recording", "record video", "movie", "camcorder"
     )
     private val videoModeLabels = listOf("video", "video mode", "movie")
+    private val photoModeLabels = listOf("photo", "photo mode")
     private val photoModeDescriptions = listOf(
         "photo", "photo mode", "switch to photo", "camera mode"
     )
@@ -240,6 +241,7 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun openCamera() {
+        if (switchModeInApp(toVideo = false)) return
         try {
             val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -264,25 +266,7 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun openVideoCamera() {
-        // Camera already open: switch mode in-app. Re-sending the VIDEO_CAMERA intent
-        // just brings some camera apps (e.g. Samsung on One UI 9) back in photo mode.
-        val root = rootInActiveWindow
-        val cameraOpen = root != null && isCameraAppInForeground(root)
-        root?.recycle()
-        if (cameraOpen) {
-            Log.d(TAG, "openVideoCamera: camera already open, switching to video mode in-app")
-            if (isInVideoMode()) {
-                Log.d(TAG, "openVideoCamera: already in video mode")
-                sendStatusToWatch("video_camera_opened")
-            } else if (clickExactLabel(videoModeLabels)) {
-                sendStatusToWatch("video_camera_opened")
-            } else {
-                Log.w(TAG, "openVideoCamera: no video mode tab found")
-                captureUiDump("video mode tab not found")
-                sendStatusToWatch("video_open_failed")
-            }
-            return
-        }
+        if (switchModeInApp(toVideo = true)) return
         try {
             val intent = Intent(MediaStore.INTENT_ACTION_VIDEO_CAMERA).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -295,6 +279,33 @@ class CameraControlService : AccessibilityService() {
             Log.e(TAG, "Failed to open video camera", e)
             sendStatusToWatch("video_open_failed")
         }
+    }
+
+    /**
+     * If a camera is already open, switch photo/video mode via its mode tab instead of
+     * re-sending the launch intent, which relaunches the app (and on Samsung One UI 9
+     * lands back in photo mode). Returns false when no camera is open.
+     */
+    private fun switchModeInApp(toVideo: Boolean): Boolean {
+        val root = rootInActiveWindow
+        val cameraOpen = root != null && isCameraAppInForeground(root)
+        root?.recycle()
+        if (!cameraOpen) return false
+        val mode = if (toVideo) "video" else "photo"
+        Log.d(TAG, "switchModeInApp: camera already open, switching to $mode mode")
+        val inVideo = isInVideoMode()
+        // Photo tab is tapped even outside video mode so e.g. Portrait goes back to Photo
+        val switched = (toVideo && inVideo) ||
+            clickExactLabel(if (toVideo) videoModeLabels else photoModeLabels) ||
+            inVideo == toVideo
+        if (switched) {
+            sendStatusToWatch(if (toVideo) "video_camera_opened" else "camera_opened")
+        } else {
+            Log.w(TAG, "switchModeInApp: no $mode mode tab found")
+            captureUiDump("$mode mode tab not found")
+            sendStatusToWatch(if (toVideo) "video_open_failed" else "camera_open_failed")
+        }
+        return true
     }
 
     /**
