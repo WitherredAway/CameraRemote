@@ -3,7 +3,6 @@ package com.cameraremote.wear
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.os.Build
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.os.Handler
@@ -12,7 +11,6 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.os.VibratorManager
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
@@ -147,13 +145,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         applyDynamicBackground()
 
         vibrator = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val vm = getSystemService(VibratorManager::class.java)
-                vm?.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                getSystemService(Vibrator::class.java)
-            }
+            defaultVibrator()
         } catch (e: Exception) {
             Log.w(TAG, "Vibrator not available", e)
             null
