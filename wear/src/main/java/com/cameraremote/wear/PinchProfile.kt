@@ -2,21 +2,27 @@ package com.cameraremote.wear
 
 import android.content.Context
 
-/** How hard a pinch has to be and how far apart the two pinches of a double pinch can land. */
-data class PinchProfile(val threshold: Float, val minGapMs: Long, val maxGapMs: Long) {
+/**
+ * How sharp a pinch has to be, how fast the wrist may turn during one,
+ * and how far apart the two pinches of a double pinch can land.
+ */
+data class PinchProfile(val threshold: Float, val maxRotation: Float, val minGapMs: Long, val maxGapMs: Long) {
 
-    fun describe() = "threshold=${"%.2f".format(threshold)} gap=${minGapMs}-${maxGapMs}ms"
+    fun describe() =
+        "threshold=${"%.2f".format(threshold)} maxRotation=${"%.2f".format(maxRotation)} gap=${minGapMs}-${maxGapMs}ms"
 
     companion object {
         // Built-in values for people who never calibrate. Placeholder until tuned from real calibration logs.
-        val DEFAULT = PinchProfile(threshold = 4f, minGapMs = 80, maxGapMs = 450)
+        val DEFAULT = PinchProfile(threshold = 2f, maxRotation = 2f, minGapMs = 80, maxGapMs = 450)
 
         const val SENSITIVITY_MIN = -2
         const val SENSITIVITY_MAX = 2
         private const val SENSITIVITY_STEP = 0.15f
 
         private const val PREFS_NAME = "pinch_profile"
-        private const val KEY_THRESHOLD = "threshold"
+        // Bumped when the signal changes, so profiles calibrated on the old one are dropped
+        private const val KEY_THRESHOLD = "jerk_threshold"
+        private const val KEY_MAX_ROTATION = "max_rotation"
         private const val KEY_MIN_GAP = "min_gap_ms"
         private const val KEY_MAX_GAP = "max_gap_ms"
 
@@ -31,6 +37,7 @@ data class PinchProfile(val threshold: Float, val minGapMs: Long, val maxGapMs: 
             if (!prefs.contains(KEY_THRESHOLD)) return DEFAULT
             return PinchProfile(
                 threshold = prefs.getFloat(KEY_THRESHOLD, DEFAULT.threshold),
+                maxRotation = prefs.getFloat(KEY_MAX_ROTATION, DEFAULT.maxRotation),
                 minGapMs = prefs.getLong(KEY_MIN_GAP, DEFAULT.minGapMs),
                 maxGapMs = prefs.getLong(KEY_MAX_GAP, DEFAULT.maxGapMs)
             )
@@ -39,6 +46,7 @@ data class PinchProfile(val threshold: Float, val minGapMs: Long, val maxGapMs: 
         fun save(context: Context, profile: PinchProfile) {
             prefs(context).edit()
                 .putFloat(KEY_THRESHOLD, profile.threshold)
+                .putFloat(KEY_MAX_ROTATION, profile.maxRotation)
                 .putLong(KEY_MIN_GAP, profile.minGapMs)
                 .putLong(KEY_MAX_GAP, profile.maxGapMs)
                 .apply()

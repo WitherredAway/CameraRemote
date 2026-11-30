@@ -9,32 +9,42 @@ import android.os.SystemClock
 import android.util.Log
 import kotlin.math.sqrt
 
-/** A sharp "click" in the motion signal, e.g. thumb and finger tapping together. */
-data class PinchPeak(val timeMs: Long, val strength: Float)
+/**
+ * A sharp "click" in the motion signal, e.g. thumb and finger tapping together.
+ * [rotation] is how fast the wrist was turning when it started, in rad/s.
+ */
+data class PinchPeak(val timeMs: Long, val strength: Float, val rotation: Float = 0f, val durationMs: Long = 0) {
+    fun describe() = "strength=${"%.2f".format(strength)} rotation=${"%.2f".format(rotation)} duration=${durationMs}ms"
+}
 
 /**
- * Streams a motion score from the accelerometer + gyroscope: how sharply the watch jolts,
- * with slow arm movement filtered out by a high-pass on each axis.
+ * Streams a jerk score from the accelerometer: how suddenly acceleration changes between samples.
+ * Taps are sudden while arm swings are smooth, so swings score low even when they're big.
+ * Alongside it streams how fast the wrist is turning, smoothed so a tap's own jolt barely moves it.
  */
-class PinchSensor(context: Context, private val onScore: (timeMs: Long, score: Float) -> Unit) : SensorEventListener {
+class PinchSensor(
+    context: Context,
+    private val onSample: (timeMs: Long, score: Float, rotation: Float) -> Unit
+) : SensorEventListener {
 
     private val sensorManager = context.getSystemService(SensorManager::class.java)
-    private val accelBaseline = FloatArray(3)
-    private val gyroBaseline = FloatArray(3)
+    private val lastAccel = FloatArray(3)
     private var accelPrimed = false
-    private var gyroPrimed = false
-    private var gyroScore = 0f
+    private var rotation = 0f
+    private var rateStartMs = 0L
+    private var rateSamples = 0
 
     fun start(): Boolean {
         val accel = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return false
         accelPrimed = false
-        gyroPrimed = false
-        gyroScore = 0f
-        sensorManager.registerListener(this, accel, SensorManager.SENSOR_DELAY_FASTEST)
+        rotation = 0f
+        rateSamples = 0
+        rateStartMs = SystemClock.elapsedRealtime()
+        val ok = sensorManager.registerListener(this, accel, SensorManager.SENSOR_DELAY_FASTEST)
         sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)?.let {
             sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_FASTEST)
         }
-        return true
+        return ok
     }
 
     fun stop() {
@@ -44,41 +54,45 @@ class PinchSensor(context: Context, private val onScore: (timeMs: Long, score: F
     override fun onSensorChanged(event: SensorEvent) {
         when (event.sensor.type) {
             Sensor.TYPE_ACCELEROMETER -> {
+                val now = SystemClock.elapsedRealtime()
+                logRate(now)
                 if (!accelPrimed) {
-                    event.values.copyInto(accelBaseline, endIndex = 3)
+                    event.values.copyInto(lastAccel, endIndex = 3)
                     accelPrimed = true
                     return
                 }
-                val accelScore = highPass(event.values, accelBaseline)
-                onScore(SystemClock.elapsedRealtime(), accelScore + gyroScore * GYRO_WEIGHT)
+                var sum = 0f
+                for (i in 0 until 3) {
+                    val d = event.values[i] - lastAccel[i]
+                    sum += d * d
+                    lastAccel[i] = event.values[i]
+                }
+                onSample(now, sqrt(sum), rotation)
             }
             Sensor.TYPE_GYROSCOPE -> {
-                if (!gyroPrimed) {
-                    event.values.copyInto(gyroBaseline, endIndex = 3)
-                    gyroPrimed = true
-                    return
-                }
-                gyroScore = highPass(event.values, gyroBaseline)
+                val v = event.values
+                val speed = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+                rotation += ROTATION_ALPHA * (speed - rotation)
             }
         }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
-    /** Magnitude of the sample minus a slowly following baseline, which tracks gravity and arm motion. */
-    private fun highPass(values: FloatArray, baseline: FloatArray): Float {
-        var sum = 0f
-        for (i in 0 until 3) {
-            baseline[i] += BASELINE_ALPHA * (values[i] - baseline[i])
-            val d = values[i] - baseline[i]
-            sum += d * d
+    // Jerk per sample depends on the sample rate, so log it next to the numbers it explains
+    private fun logRate(now: Long) {
+        if (rateSamples < 0) return
+        rateSamples++
+        if (now - rateStartMs >= RATE_WINDOW_MS) {
+            Log.d(TAG, "accelerometer rate: ${rateSamples * 1000 / (now - rateStartMs)}Hz")
+            rateSamples = -1
         }
-        return sqrt(sum)
     }
 
     private companion object {
-        const val BASELINE_ALPHA = 0.15f
-        const val GYRO_WEIGHT = 2f
+        const val TAG = "PinchSensor"
+        const val ROTATION_ALPHA = 0.05f
+        const val RATE_WINDOW_MS = 2000L
     }
 }
 
@@ -86,17 +100,26 @@ class PinchSensor(context: Context, private val onScore: (timeMs: Long, score: F
 class PeakPicker(var floor: Float) {
     private var peakTime = 0L
     private var peakStrength = 0f
+    private var runStart = 0L
+    private var runRotation = 0f
+    private var lastTime = 0L
     private var inPeak = false
     private var reboundUntil = 0L
 
-    fun feed(timeMs: Long, score: Float): PinchPeak? {
+    fun feed(timeMs: Long, score: Float, rotation: Float): PinchPeak? {
         // A tap rings for a moment after its peak; don't count that as a second pinch
         if (!inPeak && timeMs < reboundUntil) return null
         if (score >= floor) {
-            if (!inPeak || score > peakStrength) {
+            if (!inPeak) {
+                runStart = timeMs
+                runRotation = rotation
+                peakStrength = 0f
+            }
+            if (score > peakStrength) {
                 peakTime = timeMs
                 peakStrength = score
             }
+            lastTime = timeMs
             inPeak = true
             return null
         }
@@ -108,7 +131,7 @@ class PeakPicker(var floor: Float) {
         if (!inPeak) return null
         inPeak = false
         reboundUntil = peakTime + REBOUND_MS
-        return PinchPeak(peakTime, peakStrength)
+        return PinchPeak(peakTime, peakStrength, runRotation, lastTime - runStart)
     }
 
     private companion object {
@@ -125,7 +148,7 @@ class DoublePinchDetector(
 ) {
     val threshold = profile.threshold * PinchProfile.sensitivityFactor(sensitivity)
     private val picker = PeakPicker(threshold * NEAR_MISS_FRACTION)
-    private val sensor = PinchSensor(context, ::onScore)
+    private val sensor = PinchSensor(context, ::onSample)
     private var lastPeak: PinchPeak? = null
     private var ignoreUntil = 0L
 
@@ -142,21 +165,26 @@ class DoublePinchDetector(
         lastPeak = null
     }
 
-    private fun onScore(timeMs: Long, score: Float) {
-        val peak = picker.feed(timeMs, score) ?: return
+    private fun onSample(timeMs: Long, score: Float, rotation: Float) {
+        val peak = picker.feed(timeMs, score, rotation) ?: return
         if (timeMs < ignoreUntil) return
         if (peak.strength < threshold) {
-            Log.d(TAG, "near miss: strength=${"%.2f".format(peak.strength)} threshold=${"%.2f".format(threshold)}")
+            Log.d(TAG, "near miss: ${peak.describe()} threshold=${"%.2f".format(threshold)}")
+            return
+        }
+        if (peak.rotation > profile.maxRotation) {
+            Log.d(TAG, "rejected, wrist rotating: ${peak.describe()} maxRotation=${"%.2f".format(profile.maxRotation)}")
+            lastPeak = null
             return
         }
         val gap = lastPeak?.let { peak.timeMs - it.timeMs }
         if (gap != null && gap in profile.minGapMs..profile.maxGapMs) {
-            Log.d(TAG, "double pinch: strength=${"%.2f".format(peak.strength)} gap=${gap}ms")
+            Log.d(TAG, "double pinch: ${peak.describe()} gap=${gap}ms")
             lastPeak = null
             ignoreUntil = timeMs + LOCKOUT_MS
             onDoublePinch()
         } else {
-            Log.d(TAG, "pinch: strength=${"%.2f".format(peak.strength)} gap=${gap?.let { "${it}ms" } ?: "-"}")
+            Log.d(TAG, "pinch: ${peak.describe()} gap=${gap?.let { "${it}ms" } ?: "-"}")
             lastPeak = peak
         }
     }

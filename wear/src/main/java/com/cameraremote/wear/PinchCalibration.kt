@@ -3,7 +3,7 @@ package com.cameraremote.wear
 /** Works out a [PinchProfile] from recorded double pinches and normal arm movement. */
 object PinchCalibration {
     /** Low enough to catch soft pinches while recording, high enough to skip sensor noise. */
-    const val RECORD_FLOOR = 0.8f
+    const val RECORD_FLOOR = 0.5f
     const val PINCHES_NEEDED = 5
     /** A gap this long ends a double pinch while recording. */
     const val PAIR_END_MS = 700L
@@ -11,6 +11,8 @@ object PinchCalibration {
     private const val MARGIN = 1.2f
     private const val OVERLAP_THRESHOLD_FRACTION = 0.9f
     private const val MIN_GAP_FLOOR_MS = 40L
+    private const val ROTATION_MARGIN = 1.5f
+    private const val MIN_MAX_ROTATION = 0.5f
     private const val MAX_GAP_CAP_MS = 800L
     private const val MIN_WINDOW_MS = 150L
     private const val MIN_GAP_FRACTION = 0.6f
@@ -44,6 +46,8 @@ object PinchCalibration {
         val threshold = if (overlaps) weakest * OVERLAP_THRESHOLD_FRACTION else (weakest + strongestMovement) / 2
         val minGap = maxOf(MIN_GAP_FLOOR_MS, (pinches.minOf { it.gapMs } * MIN_GAP_FRACTION).toLong())
         val maxGap = maxOf(minGap + MIN_WINDOW_MS, minOf(MAX_GAP_CAP_MS, (pinches.maxOf { it.gapMs } * MAX_GAP_FRACTION).toLong()))
-        return Result(PinchProfile(threshold, minGap, maxGap), overlaps, weakest, strongestMovement)
+        // Allow a bit more wrist rotation than any of your pinches had
+        val maxRotation = maxOf(MIN_MAX_ROTATION, pinches.maxOf { maxOf(it.first.rotation, it.second.rotation) } * ROTATION_MARGIN)
+        return Result(PinchProfile(threshold, maxRotation, minGap, maxGap), overlaps, weakest, strongestMovement)
     }
 }

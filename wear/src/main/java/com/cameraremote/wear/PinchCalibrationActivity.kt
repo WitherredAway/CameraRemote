@@ -111,8 +111,8 @@ class PinchCalibrationActivity : AppCompatActivity() {
             secondary = "Cancel", onSecondary = ::finish)
         showProgress("0 / ${PinchCalibration.PINCHES_NEEDED}")
         val picker = PeakPicker(PinchCalibration.RECORD_FLOOR)
-        startSensor { time, score ->
-            val peak = picker.feed(time, score) ?: return@startSensor
+        startSensor { time, score, rotation ->
+            val peak = picker.feed(time, score, rotation) ?: return@startSensor
             handler.post { onPinchPeak(peak) }
         }
         handler.postDelayed(::pinchTimedOut, PINCH_TIMEOUT_MS)
@@ -126,7 +126,7 @@ class PinchCalibrationActivity : AppCompatActivity() {
 
     private fun closeBurst() {
         val pair = PinchCalibration.pairOf(burst)
-        Log.d(TAG, "burst: ${burst.size} peaks ${burst.joinToString { "%.2f@%d".format(it.strength, it.timeMs) }}")
+        Log.d(TAG, "burst: ${burst.size} peaks ${burst.joinToString { "%.2f/%.2f@%d".format(it.strength, it.rotation, it.timeMs) }}")
         burst.clear()
         if (pair == null) return
         pinches.add(pair)
@@ -163,8 +163,8 @@ class PinchCalibrationActivity : AppCompatActivity() {
         movement.clear()
         show("Step 2 of 3", "Keep moving", "Don't pinch.", null, secondary = "Cancel", onSecondary = ::finish)
         val picker = PeakPicker(PinchCalibration.RECORD_FLOOR)
-        startSensor { time, score ->
-            val peak = picker.feed(time, score) ?: return@startSensor
+        startSensor { time, score, rotation ->
+            val peak = picker.feed(time, score, rotation) ?: return@startSensor
             handler.post { movement.add(peak) }
         }
         timer = object : CountDownTimer(MOVEMENT_MS, TICK_MS) {
@@ -226,8 +226,8 @@ class PinchCalibrationActivity : AppCompatActivity() {
         defaultVibrator()?.vibrate(VibrationEffect.createOneShot(TEST_BUZZ_MS, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
-    private fun startSensor(onScore: (Long, Float) -> Unit) {
-        sensor = PinchSensor(this, onScore).also { it.start() }
+    private fun startSensor(onSample: (Long, Float, Float) -> Unit) {
+        sensor = PinchSensor(this, onSample).also { it.start() }
     }
 
     private fun stopAll() {
