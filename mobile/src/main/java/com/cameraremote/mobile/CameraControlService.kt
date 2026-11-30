@@ -83,7 +83,8 @@ class CameraControlService : AccessibilityService() {
         // Timing constants
         private const val MODE_SWITCH_DELAY_MS = 800L
         private const val FLASH_SUBMENU_RETRY_DELAY_MS = 500L
-        private const val PREVIEW_CAPTURE_DELAY_MS = 2500L
+        private const val PREVIEW_POLL_MS = 500L
+        private const val PREVIEW_TIMEOUT_MS = 8000L
         private const val BURST_CAPTURE_INTERVAL_MS = 500L
         private const val BURST_CAPTURE_FLASH_INTERVAL_MS = 900L
         private const val BURST_SHUTTER_RETRY_DELAY_MS = 100L
@@ -1123,70 +1124,81 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun previewCapture() {
+        val previousId = latestImageId()
         doCapture()
         sendStatusToWatch("preview_capturing")
-        // Wait for photo to save, then read and send preview
-        handler.postDelayed({ sendPreviewToWatch() }, PREVIEW_CAPTURE_DELAY_MS)
+        // The camera saves the photo asynchronously, so wait until a newer image shows up
+        val deadline = System.currentTimeMillis() + PREVIEW_TIMEOUT_MS
+        val poll = object : Runnable {
+            override fun run() {
+                val id = latestImageId()
+                when {
+                    id != null && id != previousId -> sendPreviewToWatch(id)
+                    System.currentTimeMillis() < deadline -> handler.postDelayed(this, PREVIEW_POLL_MS)
+                    else -> {
+                        Log.w(TAG, "previewCapture: no new image within ${PREVIEW_TIMEOUT_MS}ms (latest=$id)")
+                        sendStatusToWatch("preview_failed")
+                    }
+                }
+            }
+        }
+        handler.postDelayed(poll, PREVIEW_POLL_MS)
     }
 
-    private fun sendPreviewToWatch() {
+    private fun latestImageId(): Long? {
+        val projection = arrayOf(MediaStore.Images.Media._ID)
+        val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC, ${MediaStore.Images.Media._ID} DESC"
+        val cursor = contentResolver.query(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            projection, null, null, sortOrder
+        )
+        if (cursor == null) {
+            Log.e(TAG, "latestImageId: cursor is null - permission denied?")
+            return null
+        }
+        return cursor.use {
+            if (it.moveToFirst()) it.getLong(it.getColumnIndexOrThrow(MediaStore.Images.Media._ID)) else null
+        }
+    }
+
+    private fun sendPreviewToWatch(id: Long) {
         try {
-            val projection = arrayOf(MediaStore.Images.Media._ID)
-            val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC"
-            Log.d(TAG, "sendPreviewToWatch: querying MediaStore for latest image")
-            val cursor = contentResolver.query(
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                projection, null, null, sortOrder
-            )
-            if (cursor == null) {
-                Log.e(TAG, "sendPreviewToWatch: cursor is null - permission denied?")
+            val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+            Log.d(TAG, "sendPreviewToWatch: latest image uri=$uri")
+
+            val inputStream = contentResolver.openInputStream(uri)
+            val options = BitmapFactory.Options().apply { inSampleSize = PREVIEW_IN_SAMPLE_SIZE }
+            val bitmap = BitmapFactory.decodeStream(inputStream, null, options)
+            inputStream?.close()
+
+            if (bitmap == null) {
                 sendStatusToWatch("preview_failed")
                 return
             }
-            cursor.use {
-                Log.d(TAG, "sendPreviewToWatch: cursor count=${it.count}")
-                if (it.moveToFirst()) {
-                    val id = it.getLong(it.getColumnIndexOrThrow(MediaStore.Images.Media._ID))
-                    val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
-                    Log.d(TAG, "sendPreviewToWatch: latest image uri=$uri")
+            val maxDim = maxOf(bitmap.width, bitmap.height)
+            val scale = PREVIEW_MAX_DIMENSION / maxDim
+            val resized = Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * scale).toInt(),
+                (bitmap.height * scale).toInt(),
+                true
+            )
 
-                    val inputStream = contentResolver.openInputStream(uri)
-                    val options = BitmapFactory.Options().apply { inSampleSize = PREVIEW_IN_SAMPLE_SIZE }
-                    val bitmap = BitmapFactory.decodeStream(inputStream, null, options)
-                    inputStream?.close()
+            val baos = ByteArrayOutputStream()
+            resized.compress(Bitmap.CompressFormat.JPEG, PREVIEW_JPEG_QUALITY, baos)
+            val imageBytes = baos.toByteArray()
 
-                    if (bitmap != null) {
-                        val maxDim = maxOf(bitmap.width, bitmap.height)
-                        val scale = PREVIEW_MAX_DIMENSION / maxDim
-                        val resized = Bitmap.createScaledBitmap(
-                            bitmap,
-                            (bitmap.width * scale).toInt(),
-                            (bitmap.height * scale).toInt(),
-                            true
-                        )
+            val request = PutDataMapRequest.create(PATH_PREVIEW).apply {
+                dataMap.putByteArray("image", imageBytes)
+                dataMap.putString("uri", uri.toString())
+                dataMap.putLong("timestamp", System.currentTimeMillis())
+            }.asPutDataRequest().setUrgent()
+            Wearable.getDataClient(this).putDataItem(request)
 
-                        val baos = ByteArrayOutputStream()
-                        resized.compress(Bitmap.CompressFormat.JPEG, PREVIEW_JPEG_QUALITY, baos)
-                        val imageBytes = baos.toByteArray()
-
-                        val request = PutDataMapRequest.create(PATH_PREVIEW).apply {
-                            dataMap.putByteArray("image", imageBytes)
-                            dataMap.putString("uri", uri.toString())
-                            dataMap.putLong("timestamp", System.currentTimeMillis())
-                        }.asPutDataRequest().setUrgent()
-                        Wearable.getDataClient(this).putDataItem(request)
-
-                        sendStatusToWatch("preview_ready")
-                        bitmap.recycle()
-                        resized.recycle()
-                        Log.d(TAG, "Preview sent to watch: ${imageBytes.size} bytes")
-                    } else {
-                        sendStatusToWatch("preview_failed")
-                    }
-                } else {
-                    sendStatusToWatch("preview_failed")
-                }
-            }
+            sendStatusToWatch("preview_ready")
+            bitmap.recycle()
+            resized.recycle()
+            Log.d(TAG, "Preview sent to watch: ${imageBytes.size} bytes")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to send preview", e)
             sendStatusToWatch("preview_failed")
