@@ -92,6 +92,8 @@ class CameraControlService : AccessibilityService() {
         // Zoom
         private const val ZOOM_BASE_OFFSET_FRACTION = 0.1f
         private const val ZOOM_MAX_STEPS = 5
+        // Fingers starting near the screen edge trigger the system back gesture
+        private const val ZOOM_MAX_OFFSET_FRACTION = 0.35f
 
         // Flash submenu detection
         private const val FLASH_SUBMENU_SCREEN_TOP_FRACTION = 3f / 10f
@@ -653,7 +655,10 @@ class CameraControlService : AccessibilityService() {
         val centerX = screenWidth / 2f
         val centerY = screenHeight / 2f
         val baseOffset = screenWidth * ZOOM_BASE_OFFSET_FRACTION
-        val offset = baseOffset * steps.coerceIn(1, ZOOM_MAX_STEPS)
+        val offset = minOf(
+            baseOffset * steps.coerceIn(1, ZOOM_MAX_STEPS),
+            screenWidth * ZOOM_MAX_OFFSET_FRACTION
+        )
         val duration = ZOOM_GESTURE_DURATION_MS
 
         // Zoom in = spread outward, zoom out = pinch inward
