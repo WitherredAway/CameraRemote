@@ -347,6 +347,10 @@ class MainActivity : AppCompatActivity() {
                 appendEnvironmentInfo(sb)
                 sb.appendLine()
 
+                sb.appendLine("=== WATCH COMMAND HISTORY (recent) ===")
+                sb.appendLine(CameraControlService.getCommandHistory())
+                sb.appendLine()
+
                 // Every button/label seen on the camera screen around recent commands
                 sb.appendLine("=== CAMERA UI DUMPS (recent) ===")
                 sb.appendLine(CameraControlService.getRecentUiDumps())

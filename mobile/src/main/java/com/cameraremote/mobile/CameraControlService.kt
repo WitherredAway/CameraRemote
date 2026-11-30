@@ -40,6 +40,22 @@ class CameraControlService : AccessibilityService() {
         private const val UI_DUMP_AFTER_COMMAND_DELAY_MS = 1200L
         private const val MAX_UI_DUMPS = 10
         private val uiDumps = ArrayDeque<String>()
+        private const val MAX_COMMAND_HISTORY = 60
+        private val commandHistory = ArrayDeque<String>()
+
+        private fun recordHistory(entry: String) {
+            val time = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())
+            synchronized(commandHistory) {
+                commandHistory.addLast("[$time] $entry")
+                while (commandHistory.size > MAX_COMMAND_HISTORY) commandHistory.removeFirst()
+            }
+        }
+
+        /** Recent watch commands, what was tapped for them, and the status sent back. */
+        fun getCommandHistory(): String = synchronized(commandHistory) {
+            if (commandHistory.isEmpty()) "(No watch commands received yet)"
+            else commandHistory.joinToString("\n")
+        }
 
         /** Recent camera screen dumps (every button/label the service could see), oldest first. */
         fun getRecentUiDumps(): String = synchronized(uiDumps) {
@@ -169,6 +185,7 @@ class CameraControlService : AccessibilityService() {
 
     fun handleCommand(command: String) {
         Log.d(TAG, "handleCommand: $command")
+        recordHistory("command $command")
 
         // Parse zoom commands with steps: "zoom_in:3" or "zoom_out:2"
         // Handle delete_preview with URI parameter
@@ -929,7 +946,7 @@ class CameraControlService : AccessibilityService() {
                 if (node.isClickable && node.isVisibleToUser) {
                     val result = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                     if (result) {
-                        Log.d(TAG, "Clicked button matching '$desc': desc='${node.contentDescription}' text='${node.text}' id=${node.viewIdResourceName}")
+                        noteClick("Clicked button matching '$desc': desc='${node.contentDescription}' text='${node.text}' id=${node.viewIdResourceName}")
                         node.recycle()
                         rootNode.recycle()
                         return true
@@ -948,7 +965,7 @@ class CameraControlService : AccessibilityService() {
                 if (contentDesc.contains(desc) || text.contains(desc)) {
                     val result = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                     if (result) {
-                        Log.d(TAG, "Clicked node containing '$desc': desc='${node.contentDescription}' text='${node.text}' id=${node.viewIdResourceName}")
+                        noteClick("Clicked node containing '$desc': desc='${node.contentDescription}' text='${node.text}' id=${node.viewIdResourceName}")
                         recycleNodes(clickable)
                         rootNode.recycle()
                         return true
@@ -965,7 +982,7 @@ class CameraControlService : AccessibilityService() {
                 if (parent != null && parent.isClickable) {
                     val result = parent.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                     if (result) {
-                        Log.d(TAG, "Clicked parent of node with text: $desc")
+                        noteClick("Clicked parent of node with text: $desc")
                         parent.recycle()
                         node.recycle()
                         rootNode.recycle()
@@ -1229,7 +1246,13 @@ class CameraControlService : AccessibilityService() {
         }
     }
 
+    private fun noteClick(message: String) {
+        Log.d(TAG, message)
+        recordHistory("  $message")
+    }
+
     private fun sendStatusToWatch(status: String) {
+        recordHistory("  -> status $status")
         Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
             for (node in nodes) {
                 messageClient.sendMessage(
