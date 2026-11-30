@@ -70,6 +70,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         // Our own buzzes and screen taps jolt the watch too, so pinch detection skips them
         private const val PINCH_SUPPRESS_MS = 300L
         private const val BUTTON_NAME_MS = 1500L
+        private val RECORDING_ENDED_STATUSES = setOf("camera_opened", "photo_mode", "gallery_opened")
 
         // Message/Data paths
         private const val PATH_COMMAND = "/camera_remote"
@@ -700,8 +701,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
                 return
             }
 
-            // Stop recording timer if any other status comes in
-            if (isRecording && status != "recording_started") {
+            // Flash, flip and the like leave the recording running, only leaving video ends it
+            if (isRecording && status in RECORDING_ENDED_STATUSES) {
                 isRecording = false
                 recordingTimerHandler.removeCallbacks(recordingTimerRunnable)
             }
