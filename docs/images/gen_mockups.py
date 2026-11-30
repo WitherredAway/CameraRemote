@@ -41,7 +41,7 @@ ON = {'help': 'btn_help', 'pinch': 'btn_pinch_on', 'video': 'btn_video', 'burst'
       'switch': 'btn_switch', 'timer': 'btn_timer', 'preview': 'btn_preview', 'camera': 'btn_camera'}
 
 def watch(state, scale=2, case=True):
-    """state: dict of button -> 'on'|'off'|'disabled'|'snap'|'snapoff', plus shutter, status, timer badge."""
+    """state: dict of button -> 'on'|'off'|'disabled'|'snap'|'snapoff'|'pause'|'resume', plus shutter, status, timer badge."""
     s = []
     for b, (ang, size, pad, ic) in BTNS.items():
         a = math.radians(ang)
@@ -50,11 +50,11 @@ def watch(state, scale=2, case=True):
         r = size / 2
         if st == 'snap':
             s.append(shutter_bg(x, y, r)); continue
-        if st == 'pause':
-            s.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{c("btn_video")}"/>')
-            s.append(icon('ic_pause', min(24, size - 2 * pad))(x, y)); continue
+        if st in ('pause', 'resume'):
+            s.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{c("btn_shutter")}"/>')
+            s.append(icon('ic_pause' if st == 'pause' else 'ic_play', 24, '#000' if st == 'pause' else c('shutter_record'))(x, y)); continue
         if st == 'snapoff':
-            s.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{c("btn_disabled")}"/>'); continue
+            s.append(shutter_bg(x, y, r, ring='#222222', inner=c('btn_disabled'))); continue
         fill = {'on': c(ON[b]), 'off': c('btn_off'), 'disabled': c('btn_disabled')}[st]
         s.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{fill}"/>')
         s.append(icon(ic, min(24, size - 2 * pad), c('icon_disabled') if st == 'disabled' else '#000')(x, y))
