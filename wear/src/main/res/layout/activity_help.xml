@@ -59,7 +59,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Tap: capture photo\nHold: burst capture\nTap during burst: cancel"
+                        android:text="Tap: capture, using the timer, burst and preview modes\nTurns red with a ×: tap to cancel the countdown or burst"
                         android:textColor="#B0B0B0"
                         android:textSize="11sp"
                         android:lineSpacingExtra="2dp" />
@@ -185,7 +185,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Tap: toggle flash on/off"
+                        android:text="Tap: toggle flash on/off\nYellow when on. Changing flash on the phone can leave it out of date"
                         android:textColor="#B0B0B0"
                         android:textSize="11sp"
                         android:lineSpacingExtra="2dp" />
@@ -269,7 +269,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Tap: countdown then capture\nTap again: cancel timer"
+                        android:text="Tap: off → 3 → 5 → 10s\nThe shutter counts down first. Resets when the app opens"
                         android:textColor="#B0B0B0"
                         android:textSize="11sp"
                         android:lineSpacingExtra="2dp" />
@@ -311,7 +311,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Tap: capture + preview photo\nSave or delete from preview"
+                        android:text="Tap: on/off. When on, shutter photos show here to save or delete\nResets when the app opens"
                         android:textColor="#B0B0B0"
                         android:textSize="11sp"
                         android:lineSpacingExtra="2dp" />
@@ -345,7 +345,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Burst Timer"
+                        android:text="Burst"
                         android:textColor="#FFFFFF"
                         android:textSize="13sp"
                         android:textStyle="bold" />
@@ -353,7 +353,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Tap: timer countdown then burst"
+                        android:text="Tap: on/off. When on, the shutter fires a burst\nResets when the app opens"
                         android:textColor="#B0B0B0"
                         android:textSize="11sp"
                         android:lineSpacingExtra="2dp" />
@@ -431,7 +431,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Double pinch with your watch hand to capture while this app is open. By default it starts the timer, and another double pinch cancels it. Turn it on in the phone app: Settings > Double Pinch to Capture.\n\nThe default values should work. If it misses pinches or fires on its own, calibrate it to your wrist (about 1 minute)."
+                android:text="Double pinch with your watch hand to capture while this app is open. It presses the shutter, so it follows the timer and burst, and a double pinch during a countdown or burst cancels it. Turn it on with the hand button on the remote.\n\nThe default values should work. If it misses pinches or fires on its own, calibrate it to your wrist (about 1 minute)."
                 android:textColor="#B0B0B0"
                 android:textSize="11sp"
                 android:lineSpacingExtra="2dp"
