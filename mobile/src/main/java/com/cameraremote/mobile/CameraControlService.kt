@@ -108,6 +108,7 @@ class CameraControlService : AccessibilityService() {
         private const val FLASH_SUBMENU_MIN_NODE_SIZE = 10
         private const val FLASH_SUBMENU_TOOLBAR_THRESHOLD = 150
         private const val FLASH_SUBMENU_MAX_RETRIES = 1
+        private const val FLASH_TOAST_WINDOW_MS = 3000L
 
         // Preview image
         private const val PREVIEW_IN_SAMPLE_SIZE = 4
@@ -179,6 +180,10 @@ class CameraControlService : AccessibilityService() {
     private val screenCheck = Runnable { reportScreenChange() }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+            onToast(event)
+            return
+        }
         // Detect when camera app opens/closes and notify watch
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val root = rootInActiveWindow ?: return
@@ -200,6 +205,18 @@ class CameraControlService : AccessibilityService() {
         if (lastCameraDetected && event?.packageName?.toString() == cameraPackage && !screenCheckPending) {
             screenCheckPending = true
             handler.postDelayed(screenCheck, SCREEN_CHECK_DELAY_MS)
+        }
+    }
+
+    /** Toasts carry no Notification. Samsung refuses flash on low battery with one instead of the menu. */
+    private fun onToast(event: AccessibilityEvent) {
+        if (event.parcelableData is android.app.Notification || event.packageName?.toString() != cameraPackage) return
+        val text = event.text.joinToString(" ")
+        recordHistory("  toast: $text")
+        if (System.currentTimeMillis() - flashAttemptAt < FLASH_TOAST_WINDOW_MS && text.contains("battery", ignoreCase = true)) {
+            flashAttemptAt = 0
+            flashBlocked = true
+            sendStatusToWatch("flash_low_battery")
         }
     }
 
@@ -881,6 +898,8 @@ class CameraControlService : AccessibilityService() {
         // 2. After submenu opens, find submenu options by their node bounds
         //    (leftmost = off, rightmost = on) — no hardcoded coords
         Log.d(TAG, "toggleFlash: flashOn=$flashOn")
+        flashAttemptAt = System.currentTimeMillis()
+        flashBlocked = false
 
         // Dump nodes only in debug builds
         if (BuildConfig.DEBUG) dumpVisibleNodes()
@@ -948,8 +967,15 @@ class CameraControlService : AccessibilityService() {
      * All items share desc='Flash', so we must check the text field.
      */
     private var flashSubmenuRetries = 0
+    private var flashAttemptAt = 0L
+    private var flashBlocked = false
 
     private fun selectFlashSubmenuOption() {
+        if (flashBlocked) {
+            Log.d(TAG, "Flash refused by the camera, leaving it as is")
+            flashSubmenuRetries = 0
+            return
+        }
         if (BuildConfig.DEBUG) dumpVisibleNodes()
 
         val rootNode = rootInActiveWindow ?: run {
