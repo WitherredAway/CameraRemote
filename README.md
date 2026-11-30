@@ -25,23 +25,22 @@ Perfect for group photos, tripod shots, vlogging, or any time your phone is out 
 
 ### Camera Controls
 - **Open Camera** — launch your default camera app from the watch
-- **Take Photo** — tap the shutter button in any camera app
-- **Timer Photo** — configurable countdown before capture (default 3s)
+- **Take Photo** — tap the shutter button in any camera app, opening the camera first if needed
+- **Timer** — tap the timer button to cycle off / 3 / 5 / 10s; the shutter counts down first and turns red with a × to cancel
 - **Video Mode** — switch to video and start/stop recording with recording timer display
-- **Toggle Flash** — cycle through flash modes with smart submenu detection
+- **Toggle Flash** — cycle through flash modes with smart submenu detection; the button lights up when flash is on
 - **Switch Camera** — toggle between front and rear cameras
 - **Bezel Zoom** — rotate the watch bezel to zoom in/out with speed-proportional acceleration
 - **Back Button Shutter** — the watch back button takes a photo
-- **Double Pinch Shutter** — double pinch with your watch hand to start the timer or take a photo (off by default, optional per-wrist calibration from the watch's help page)
-- **Burst Capture** — long-press shutter for rapid photos with click-confirmed sequencing (each shot waits for shutter confirmation before the next)
-- **Burst Timer** — countdown timer followed by burst capture
-- **Photo Preview** — view captured photos on the watch with save/delete options
+- **Double Pinch Shutter** — double pinch with your watch hand to press the shutter (toggle it with the hand button on the remote, optional per-wrist calibration from the watch's help page)
+- **Burst Capture** — toggle burst on and the shutter takes rapid photos with click-confirmed sequencing (each shot waits for shutter confirmation before the next); combine with the timer for a delayed burst
+- **Photo Preview** — toggle preview on to see each shutter photo on the watch with save/delete options
 - **Gallery Shortcut** — long-press the camera button to open your gallery
 
 ### Watch App
 - **Circular button layout** — aesthetic pastel-colored circle buttons arranged around a central shutter, optimized for round watch screens
 - **Material You** — dynamic colors from your device theme applied to the background
-- **Wear Tile** — quick-access tile with 6 camera controls (snap, camera, video, flash, flip, timer) right from your watch face
+- **Wear Tile** — quick-access tile with 6 camera controls (snap, camera, video, flash, flip, 3s timer) right from your watch face
 - **Haptic feedback** — configurable vibration on every button press
 - **Real-time status** — live feedback from the phone (e.g. "Photo saved", "● REC 01:23", "Flash: Auto")
 - **Recording timer** — live elapsed time display while recording video
@@ -49,7 +48,7 @@ Perfect for group photos, tripod shots, vlogging, or any time your phone is out 
 - **Bezel scrolling** — native rotary input support
 
 ### Phone App
-- **Configurable settings** — adjust timer duration, haptic strength, and more from the phone
+- **Configurable settings** — adjust burst count, haptic strength, pinch sensitivity and more from the phone
 - **Settings sync** — settings automatically sync to the watch via Wearable Data Layer
 - **Auto-update** — check for and install updates from GitHub releases
 - **Accessibility service monitor** — notification when the service stops, with quick re-enable link
