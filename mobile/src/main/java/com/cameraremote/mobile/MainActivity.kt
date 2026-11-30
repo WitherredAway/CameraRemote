@@ -282,6 +282,50 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Phone-specific details that change how camera buttons are labelled and found. */
+    private fun appendEnvironmentInfo(sb: StringBuilder) {
+        val enabledServices = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+        sb.appendLine("Accessibility service enabled in settings: ${enabledServices.contains(packageName)}")
+        val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        sb.appendLine("Ignoring battery optimizations: ${pm.isIgnoringBatteryOptimizations(packageName)}")
+        sb.appendLine("Firmware: ${Build.DISPLAY}")
+        sb.appendLine("Security patch: ${Build.VERSION.SECURITY_PATCH}")
+        try {
+            sb.appendLine("Samsung SEM_PLATFORM_INT: ${Build.VERSION::class.java.getField("SEM_PLATFORM_INT").getInt(null)}")
+        } catch (_: Exception) {}
+        try {
+            val oneUi = Class.forName("android.os.SystemProperties")
+                .getMethod("get", String::class.java).invoke(null, "ro.build.version.oneui") as? String
+            if (!oneUi.isNullOrEmpty()) sb.appendLine("ro.build.version.oneui: $oneUi")
+        } catch (_: Exception) {}
+        sb.appendLine("Locale: ${java.util.Locale.getDefault().toLanguageTag()}")
+        val dm = resources.displayMetrics
+        sb.appendLine("Screen: ${dm.widthPixels}x${dm.heightPixels} @ ${dm.densityDpi}dpi")
+        sb.appendLine()
+
+        sb.appendLine("=== CAMERA APPS ===")
+        val defaultCamera = packageManager.resolveActivity(
+            Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), PackageManager.MATCH_DEFAULT_ONLY
+        )?.activityInfo?.packageName
+        sb.appendLine("Default for STILL_IMAGE_CAMERA: ${defaultCamera ?: "(none)"}")
+        val cameraPackages = listOf(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA, MediaStore.INTENT_ACTION_VIDEO_CAMERA)
+            .flatMap { packageManager.queryIntentActivities(Intent(it), 0) }
+            .map { it.activityInfo.packageName }
+            .distinct()
+        for (pkg in cameraPackages) {
+            try {
+                val info = packageManager.getPackageInfo(pkg, 0)
+                sb.appendLine("$pkg ${info.versionName} (code ${info.longVersionCode})")
+            } catch (_: Exception) {
+                sb.appendLine(pkg)
+            }
+        }
+        sb.appendLine()
+
+        sb.appendLine("=== SETTINGS ===")
+        SettingsManager(this).prefs.all.toSortedMap().forEach { (key, value) -> sb.appendLine("$key = $value") }
+    }
+
     private fun exportDebugLogs() {
         Toast.makeText(this, "Collecting logcat logs...", Toast.LENGTH_SHORT).show()
         scope.launch {
@@ -300,6 +344,7 @@ class MainActivity : AppCompatActivity() {
                     sb.appendLine("App version: ${pInfo.versionName} (code ${pInfo.longVersionCode})")
                 } catch (_: Exception) {}
                 sb.appendLine("Accessibility service running: ${CameraControlService.isRunning}")
+                appendEnvironmentInfo(sb)
                 sb.appendLine()
 
                 // Every button/label seen on the camera screen around recent commands
