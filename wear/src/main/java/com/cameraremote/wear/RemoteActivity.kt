@@ -77,7 +77,17 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
         // Keys that act as shutter. Galaxy Watch double pinch / Wear OS gestures and
         // accessibility "select" actions arrive as one of these when the app is focused.
-        private val SHUTTER_KEYCODES = setOf(
+        private val FOCUS_SELECT_KEYCODES = setOf(
+    KeyEvent.KEYCODE_DPAD_CENTER,
+    KeyEvent.KEYCODE_ENTER,
+    KeyEvent.KEYCODE_NUMPAD_ENTER,
+    KeyEvent.KEYCODE_NAVIGATE_IN,
+    KeyEvent.KEYCODE_BUTTON_SELECT,
+    KeyEvent.KEYCODE_BUTTON_A,
+    KeyEvent.KEYCODE_SPACE
+)
+
+private val SHUTTER_KEYCODES = setOf(
             KeyEvent.KEYCODE_DPAD_CENTER,
             KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_NUMPAD_ENTER,
@@ -202,10 +212,12 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             "action=${if (event.action == KeyEvent.ACTION_DOWN) "DOWN" else if (event.action == KeyEvent.ACTION_UP) "UP" else event.action} " +
             "repeat=${event.repeatCount} scan=${event.scanCode} source=0x${Integer.toHexString(event.source)} " +
             "device=${event.device?.name} flags=0x${Integer.toHexString(event.flags)}")
-        // Let a focused control (other than the shutter) handle select keys itself
+        // Let a focused control (other than the shutter) handle select keys itself;
+        // dedicated camera/media keys always fire the shutter
         val focused = currentFocus
         val focusOnOtherControl = focused != null && focused != binding.btnCapture && focused.isClickable
-        if (event.keyCode in SHUTTER_KEYCODES && !focusOnOtherControl) {
+        val selectKeyForFocused = focusOnOtherControl && event.keyCode in FOCUS_SELECT_KEYCODES
+        if (event.keyCode in SHUTTER_KEYCODES && !selectKeyForFocused) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 Log.d(INPUT_TAG, "${KeyEvent.keyCodeToString(event.keyCode)} -> shutter")
                 triggerShutter()
