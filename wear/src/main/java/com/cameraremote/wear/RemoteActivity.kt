@@ -271,8 +271,10 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         // In video the burst slot pauses and resumes the recording
         if (isVideoMode) {
             showWhileRecording(
-                binding.btnBurstTimer, R.drawable.bg_btn_video,
-                if (isPaused) R.drawable.ic_play else R.drawable.ic_pause, if (isPaused) RESUME else PAUSE,
+                binding.btnBurstTimer, R.drawable.bg_btn_white, R.drawable.bg_btn_disabled,
+                if (isPaused) R.drawable.ic_play else R.drawable.ic_pause,
+                if (isPaused) getColor(R.color.shutter_record) else null,
+                if (isPaused) RESUME else PAUSE,
             )
             return
         }
@@ -294,7 +296,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         if (!::binding.isInitialized) return
         // In video the preview slot is a mini shutter for stills mid-recording
         if (isVideoMode) {
-            showWhileRecording(binding.btnPreview, R.drawable.bg_btn_shutter, null, VIDEO_SNAP)
+            showWhileRecording(binding.btnPreview, R.drawable.bg_btn_shutter, R.drawable.bg_btn_disabled, null, null, VIDEO_SNAP)
             return
         }
         binding.btnPreview.setImageResource(R.drawable.ic_preview)
@@ -314,10 +316,14 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     }
 
     /** Video's snap and pause buttons only work mid-recording, so they're dark gray until then. */
-    private fun showWhileRecording(button: ImageButton, background: Int, icon: Int?, name: String) {
-        button.setBackgroundResource(if (isRecording) background else R.drawable.bg_btn_disabled)
+    /** [iconColor] null keeps the layout's black tint. */
+    private fun showWhileRecording(
+        button: ImageButton, background: Int, idleBackground: Int, icon: Int?, iconColor: Int?, name: String,
+    ) {
+        button.setBackgroundResource(if (isRecording) background else idleBackground)
         if (icon == null) button.setImageDrawable(null) else button.setImageResource(icon)
-        if (isRecording) button.clearColorFilter() else button.setColorFilter(getColor(R.color.icon_disabled))
+        val color = if (isRecording) iconColor else getColor(R.color.icon_disabled)
+        if (color == null) button.clearColorFilter() else button.setColorFilter(color)
         button.contentDescription = if (isRecording) name else "$name, $WHILE_RECORDING"
     }
 
