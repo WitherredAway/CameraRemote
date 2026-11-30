@@ -202,7 +202,10 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             "action=${if (event.action == KeyEvent.ACTION_DOWN) "DOWN" else if (event.action == KeyEvent.ACTION_UP) "UP" else event.action} " +
             "repeat=${event.repeatCount} scan=${event.scanCode} source=0x${Integer.toHexString(event.source)} " +
             "device=${event.device?.name} flags=0x${Integer.toHexString(event.flags)}")
-        if (event.keyCode in SHUTTER_KEYCODES) {
+        // Let a focused control (other than the shutter) handle select keys itself
+        val focused = currentFocus
+        val focusOnOtherControl = focused != null && focused != binding.btnCapture && focused.isClickable
+        if (event.keyCode in SHUTTER_KEYCODES && !focusOnOtherControl) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 Log.d(INPUT_TAG, "${KeyEvent.keyCodeToString(event.keyCode)} -> shutter")
                 triggerShutter()
