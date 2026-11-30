@@ -185,6 +185,10 @@ class CameraControlService : AccessibilityService() {
 
     // Track flash state for direct toggling
     private var flashOn = false
+    // A new dispatchGesture cancels the running one, so ticks arriving mid-pinch are summed
+    // here (positive = in) and sent as one pinch when it ends
+    private var zoomInFlight = false
+    private var pendingZoomSteps = 0
     // Track video recording state
     private var isRecording = false
 
@@ -655,6 +659,12 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun zoom(zoomIn: Boolean, steps: Int = 1) {
+        if (zoomInFlight) {
+            pendingZoomSteps += if (zoomIn) steps else -steps
+            Log.d(TAG, "zoom: queued, pending=$pendingZoomSteps")
+            return
+        }
+        zoomInFlight = true
         val (screenWidth, screenHeight) = getScreenSize()
         val centerX = screenWidth / 2f
         val centerY = screenHeight / 2f
@@ -683,14 +693,28 @@ class CameraControlService : AccessibilityService() {
             .build()
         val label = if (zoomIn) "in" else "out"
         Log.d(TAG, "zoom: $label steps=$steps offset=$offset")
-        dispatchGesture(gesture, object : GestureResultCallback() {
+        val dispatched = dispatchGesture(gesture, object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
                 Log.d(TAG, "Zoom $label gesture completed")
+                flushPendingZoom()
             }
             override fun onCancelled(gestureDescription: GestureDescription?) {
                 Log.w(TAG, "Zoom $label gesture cancelled")
+                flushPendingZoom()
             }
         }, null)
+        if (!dispatched) {
+            Log.w(TAG, "Zoom $label gesture not dispatched")
+            zoomInFlight = false
+            pendingZoomSteps = 0
+        }
+    }
+
+    private fun flushPendingZoom() {
+        zoomInFlight = false
+        val pending = pendingZoomSteps
+        pendingZoomSteps = 0
+        if (pending != 0) zoom(zoomIn = pending > 0, steps = kotlin.math.abs(pending))
     }
 
     private fun toggleFlash() {
