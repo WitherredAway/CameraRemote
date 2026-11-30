@@ -86,6 +86,7 @@ class CameraControlService : AccessibilityService() {
         private const val FLASH_SUBMENU_RETRY_DELAY_MS = 500L
         private const val PREVIEW_POLL_MS = 500L
         private const val PREVIEW_TIMEOUT_MS = 8000L
+        private const val MS_PER_SECOND = 1000L
         private const val BURST_CAPTURE_INTERVAL_MS = 500L
         private const val BURST_CAPTURE_FLASH_INTERVAL_MS = 900L
         private const val BURST_SHUTTER_RETRY_DELAY_MS = 100L
@@ -1125,21 +1126,38 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun previewCapture() {
-        val previousId = runCatching { latestImageId() }.getOrElse { failPreview(it); return }
+        val previousId = runCatching { latestImage()?.id }.getOrElse { failPreview(it); return }
+        // DATE_TAKEN can be second-precision, so compare from the start of the current second
+        val takenSince = System.currentTimeMillis() / MS_PER_SECOND * MS_PER_SECOND
         doCapture()
         sendStatusToWatch("preview_capturing")
-        // The camera saves the photo asynchronously, so wait until a newer image shows up
+        // The camera saves the photo asynchronously, so wait until a newer image shows up.
+        // An earlier shot can land first, so skip images taken before this capture.
         val deadline = System.currentTimeMillis() + PREVIEW_TIMEOUT_MS
+        var fallbackId: Long? = null
         val poll = object : Runnable {
             override fun run() {
-                val id = runCatching { latestImageId() }.getOrElse { failPreview(it); return }
-                when {
-                    id != null && id != previousId -> sendPreviewToWatch(id)
-                    System.currentTimeMillis() < deadline -> handler.postDelayed(this, PREVIEW_POLL_MS)
-                    else -> {
-                        Log.w(TAG, "previewCapture: no new image within ${PREVIEW_TIMEOUT_MS}ms (latest=$id)")
-                        sendStatusToWatch("preview_failed")
+                val latest = runCatching { latestImage() }.getOrElse { failPreview(it); return }
+                if (latest != null && latest.id != previousId) {
+                    val takenMs = latest.takenMs
+                    if (takenMs == null || takenMs >= takenSince) {
+                        sendPreviewToWatch(latest.id)
+                        return
                     }
+                    fallbackId = latest.id
+                }
+                if (System.currentTimeMillis() < deadline) {
+                    handler.postDelayed(this, PREVIEW_POLL_MS)
+                    return
+                }
+                val fallback = fallbackId
+                if (fallback != null) {
+                    // DATE_TAKEN may be off (e.g. bad EXIF time zone), so still show the newest new image
+                    Log.w(TAG, "previewCapture: no image taken after $takenSince, using newest new image $fallback")
+                    sendPreviewToWatch(fallback)
+                } else {
+                    Log.w(TAG, "previewCapture: no new image within ${PREVIEW_TIMEOUT_MS}ms (latest=${latest?.id})")
+                    sendStatusToWatch("preview_failed")
                 }
             }
         }
@@ -1151,19 +1169,26 @@ class CameraControlService : AccessibilityService() {
         sendStatusToWatch("preview_failed")
     }
 
-    private fun latestImageId(): Long? {
-        val projection = arrayOf(MediaStore.Images.Media._ID)
+    private data class LatestImage(val id: Long, val takenMs: Long?)
+
+    private fun latestImage(): LatestImage? {
+        val projection = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.ImageColumns.DATE_TAKEN)
         val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC, ${MediaStore.Images.Media._ID} DESC"
         val cursor = contentResolver.query(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             projection, null, null, sortOrder
         )
         if (cursor == null) {
-            Log.e(TAG, "latestImageId: cursor is null - permission denied?")
+            Log.e(TAG, "latestImage: cursor is null - permission denied?")
             return null
         }
         return cursor.use {
-            if (it.moveToFirst()) it.getLong(it.getColumnIndexOrThrow(MediaStore.Images.Media._ID)) else null
+            if (!it.moveToFirst()) return null
+            val taken = it.getColumnIndexOrThrow(MediaStore.Images.ImageColumns.DATE_TAKEN)
+            LatestImage(
+                id = it.getLong(it.getColumnIndexOrThrow(MediaStore.Images.Media._ID)),
+                takenMs = if (it.isNull(taken)) null else it.getLong(taken).takeIf { ms -> ms > 0 }
+            )
         }
     }
 
