@@ -87,7 +87,7 @@
             android:padding="6dp"
             android:clipToOutline="true"
             android:outlineProvider="background"
-            android:contentDescription="Double pinch off"
+            android:contentDescription="Pinch off"
             app:layout_constraintCircle="@id/btnCapture"
             app:layout_constraintCircleAngle="300"
             app:layout_constraintCircleRadius="85dp" />
