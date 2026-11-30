@@ -153,7 +153,7 @@ class PinchCalibrationActivity : AppCompatActivity() {
         burst.clear()
         if (pair == null) return
         pinches.add(pair)
-        Log.d(TAG, "double pinch ${pinches.size}: weaker=${"%.2f".format(pair.weaker)} gap=${pair.gapMs}ms")
+        Log.d(TAG, "double pinch ${pinches.size}: ${pair.describe()}")
         showProgress("${pinches.size} / ${PinchCalibration.PINCHES_NEEDED}")
         if (pinches.size >= PinchCalibration.PINCHES_NEEDED) {
             stopAll()
@@ -209,8 +209,8 @@ class PinchCalibrationActivity : AppCompatActivity() {
         val calibrated = PinchCalibration.compute(pinches, movement)
         result = calibrated
         Log.d(
-            TAG, "result: ${calibrated.profile.describe()} weakestPinch=${"%.2f".format(calibrated.weakestPinch)} " +
-                "strongestMovement=${"%.2f".format(calibrated.strongestMovement)} movementPeaks=${movement.size} overlaps=${calibrated.overlaps}"
+            TAG, "result: ${calibrated.profile.describe()} typicalPinch=${"%.2f".format(calibrated.typicalPinch)} " +
+                "movementLevel=${"%.2f".format(calibrated.movementLevel)} movementPeaks=${movement.size} overlaps=${calibrated.overlaps}"
         )
         val verdict = if (calibrated.overlaps) {
             "Heads up: your normal movement got about as strong as your pinches, so it may misfire. Redo with firmer pinches, or save anyway.\n\n"
