@@ -70,7 +70,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         // Our own buzzes and screen taps jolt the watch too, so pinch detection skips them
         private const val PINCH_SUPPRESS_MS = 300L
         private const val BUTTON_NAME_MS = 1500L
-        private const val PHOTO_ONLY = "Photo only"
+        private const val PAUSE = "Pause"
+        private const val RESUME = "Resume"
         private const val VIDEO_SNAP = "Video snap"
         private const val WHILE_RECORDING = "While recording"
         private const val PHONE_MODE_PREFIX = "mode_"
@@ -135,9 +136,16 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private var isRecording = false
         set(value) {
             field = value
+            if (!value) isPaused = false
             updateShutterIcon()
-            runOnUiThread { updatePreviewButton() }
+            runOnUiThread {
+                updateBurstButton()
+                updatePreviewButton()
+            }
         }
+    private var isPaused = false
+        set(value) { field = value; runOnUiThread { updateBurstButton() } }
+    private var pausedAt = 0L
     private var isVideoMode = false
         set(value) {
             field = value
@@ -162,7 +170,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private val recordingTimerHandler = Handler(Looper.getMainLooper())
     private val recordingTimerRunnable = object : Runnable {
         override fun run() {
-            if (isRecording) {
+            if (isRecording && !isPaused) {
                 val elapsed = (System.currentTimeMillis() - recordingStartTime) / MS_PER_SECOND
                 val mins = elapsed / SECONDS_PER_MINUTE
                 val secs = elapsed % SECONDS_PER_MINUTE
@@ -260,8 +268,17 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
     private fun updateBurstButton() {
         if (!::binding.isInitialized) return
-        showToggle(binding.btnBurstTimer, burstMode, R.drawable.bg_btn_burst, photoOnly = true)
-        binding.btnBurstTimer.contentDescription = photoOnlyName(if (burstMode) "Burst on" else "Burst off")
+        // In video the burst slot pauses and resumes the recording
+        if (isVideoMode) {
+            showWhileRecording(
+                binding.btnBurstTimer, R.drawable.bg_btn_video,
+                if (isPaused) R.drawable.ic_play else R.drawable.ic_pause, if (isPaused) RESUME else PAUSE,
+            )
+            return
+        }
+        binding.btnBurstTimer.setImageResource(R.drawable.ic_burst)
+        showToggle(binding.btnBurstTimer, burstMode, R.drawable.bg_btn_burst)
+        binding.btnBurstTimer.contentDescription = if (burstMode) "Burst on" else "Burst off"
     }
 
     private fun updateTimerButton() {
@@ -277,17 +294,12 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         if (!::binding.isInitialized) return
         // In video the preview slot is a mini shutter for stills mid-recording
         if (isVideoMode) {
-            binding.btnPreview.setBackgroundResource(
-                if (isRecording) R.drawable.bg_btn_shutter else R.drawable.bg_btn_disabled
-            )
-            binding.btnPreview.setImageDrawable(null)
-            binding.btnPreview.clearColorFilter()
-            binding.btnPreview.contentDescription = if (isRecording) VIDEO_SNAP else "$VIDEO_SNAP, $WHILE_RECORDING"
+            showWhileRecording(binding.btnPreview, R.drawable.bg_btn_shutter, null, VIDEO_SNAP)
             return
         }
         binding.btnPreview.setImageResource(R.drawable.ic_preview)
-        showToggle(binding.btnPreview, previewMode, R.drawable.bg_btn_preview, photoOnly = true)
-        binding.btnPreview.contentDescription = photoOnlyName(if (previewMode) "Preview on" else "Preview off")
+        showToggle(binding.btnPreview, previewMode, R.drawable.bg_btn_preview)
+        binding.btnPreview.contentDescription = if (previewMode) "Preview on" else "Preview off"
     }
 
     private fun updateFlashButton() = runOnUiThread {
@@ -295,27 +307,38 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         binding.btnFlash.contentDescription = if (flashOn) "Flash on" else "Flash off"
     }
 
-    /** Mode buttons are gray when off, their own color when on, and dark gray when video mode can't use them. */
-    private fun showToggle(button: ImageButton, on: Boolean, onBackground: Int, photoOnly: Boolean = false) {
-        val disabled = photoOnly && isVideoMode
-        button.setBackgroundResource(
-            when {
-                disabled -> R.drawable.bg_btn_disabled
-                on -> onBackground
-                else -> R.drawable.bg_btn_off
-            }
-        )
-        if (disabled) button.setColorFilter(getColor(R.color.icon_disabled)) else button.clearColorFilter()
+    /** Mode buttons are gray when off and their own color when on. */
+    private fun showToggle(button: ImageButton, on: Boolean, onBackground: Int) {
+        button.setBackgroundResource(if (on) onBackground else R.drawable.bg_btn_off)
+        button.clearColorFilter()
     }
 
-    private fun photoOnlyName(name: String) = if (isVideoMode) "$name, photo only" else name
+    /** Video's snap and pause buttons only work mid-recording, so they're dark gray until then. */
+    private fun showWhileRecording(button: ImageButton, background: Int, icon: Int?, name: String) {
+        button.setBackgroundResource(if (isRecording) background else R.drawable.bg_btn_disabled)
+        if (icon == null) button.setImageDrawable(null) else button.setImageResource(icon)
+        if (isRecording) button.clearColorFilter() else button.setColorFilter(getColor(R.color.icon_disabled))
+        button.contentDescription = if (isRecording) name else "$name, $WHILE_RECORDING"
+    }
 
-    /** Burst does nothing in video mode, so a tap there just says so. */
-    private fun blockedInVideo(): Boolean {
-        if (!isVideoMode) return false
+    private fun tapWhileRecording(command: String) {
         vibrate()
-        binding.tvStatus.text = PHOTO_ONLY
-        return true
+        if (isRecording) sendCommand(command) else binding.tvStatus.text = WHILE_RECORDING
+    }
+
+    /** Freezes the rec timer while paused, and carries on from the same time after. */
+    private fun followPause(paused: Boolean) = runOnUiThread {
+        if (paused == isPaused || !isRecording) return@runOnUiThread
+        val now = System.currentTimeMillis()
+        if (paused) {
+            pausedAt = now
+            recordingTimerHandler.removeCallbacks(recordingTimerRunnable)
+            binding.tvStatus.text = formatStatus("recording_paused")
+        } else {
+            recordingStartTime += now - pausedAt
+            recordingTimerHandler.post(recordingTimerRunnable)
+        }
+        isPaused = paused
     }
 
 
@@ -454,12 +477,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         // Preview: tap toggles it, and shutter photos get sent back to the watch while it's on
         binding.btnPreview.setOnClickListener {
             if (isVideoMode) {
-                vibrate()
-                if (isRecording) {
-                    sendCommand("video_snap")
-                } else {
-                    binding.tvStatus.text = WHILE_RECORDING
-                }
+                tapWhileRecording("video_snap")
                 return@setOnClickListener
             }
             vibrate()
@@ -471,7 +489,10 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
         // Burst: tap toggles it, and the shutter fires a burst while it's on
         binding.btnBurstTimer.setOnClickListener {
-            if (blockedInVideo()) return@setOnClickListener
+            if (isVideoMode) {
+                tapWhileRecording("toggle_pause")
+                return@setOnClickListener
+            }
             vibrate()
             burstMode = !burstMode
             Log.d(TAG, "Burst mode: $burstMode")
@@ -717,6 +738,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             command == "switch_camera" -> "Switching..."
             command == "open_video" -> "Video..."
             command == "video_snap" -> "Snap..."
+            command == "toggle_pause" -> if (isPaused) "Resuming..." else "Pausing..."
             command.startsWith("zoom_in") -> "Zoom +"
             command.startsWith("zoom_out") -> "Zoom \u2212"
             else -> command
@@ -728,7 +750,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
      * Updates quietly, no buzz, and a recording picks up at its real elapsed time.
      */
     private fun followPhoneMode(mode: String) {
-        val recording = mode.startsWith("recording")
+        val paused = mode.startsWith("paused")
+        val recording = paused || mode.startsWith("recording")
         val elapsedSeconds = mode.substringAfter(':', "0").toLongOrNull() ?: 0L
         runOnUiThread {
             isVideoMode = mode != "photo"
@@ -742,6 +765,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
                 recordingTimerHandler.removeCallbacks(recordingTimerRunnable)
                 binding.tvStatus.text = formatStatus("recording_stopped")
             }
+            if (recording) followPause(paused)
         }
     }
 
@@ -764,6 +788,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
                 "camera_opened", "photo_mode" -> isVideoMode = false
                 "flash_on" -> flashOn = true
                 "flash_off" -> flashOn = false
+                "recording_paused" -> followPause(true)
+                "recording_resumed" -> followPause(false)
             }
 
             // Handle recording state
@@ -844,6 +870,9 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             "preview_failed" -> "Preview N/A"
             "snap_taken" -> "Snap saved"
             "snap_not_found" -> "Snap N/A"
+            "recording_paused" -> "Paused"
+            "recording_resumed" -> "Resumed"
+            "pause_not_found" -> "Pause N/A"
             "preview_deleted" -> "Deleted"
             "preview_delete_failed" -> "Delete failed"
             "preview_delete_denied" -> "Delete denied"
