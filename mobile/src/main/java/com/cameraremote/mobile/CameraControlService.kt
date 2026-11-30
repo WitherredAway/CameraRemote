@@ -40,6 +40,19 @@ class CameraControlService : AccessibilityService() {
         private const val UI_DUMP_AFTER_COMMAND_DELAY_MS = 1200L
         private const val MAX_UI_DUMPS = 10
         private val uiDumps = ArrayDeque<String>()
+
+        private val CAMERA_INTENT_ACTIONS = listOf(
+            MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA,
+            MediaStore.INTENT_ACTION_VIDEO_CAMERA,
+            MediaStore.ACTION_IMAGE_CAPTURE
+        )
+
+        /** Packages of installed apps that register as a camera. */
+        fun installedCameraPackages(context: Context): Set<String> =
+            CAMERA_INTENT_ACTIONS
+                .flatMap { context.packageManager.queryIntentActivities(Intent(it), 0) }
+                .map { it.activityInfo.packageName }
+                .toSet()
         private const val MAX_COMMAND_HISTORY = 60
         private val commandHistory = ArrayDeque<String>()
 
@@ -534,8 +547,9 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun isCameraAppInForeground(root: AccessibilityNodeInfo): Boolean {
-        // Our own screens (e.g. settings) contain words like "Shutter" but aren't a camera
-        if (root.packageName?.toString() == packageName) return false
+        // Other apps (YouTube, chats, quick settings) also contain words like "video" or "switch"
+        val pkg = root.packageName?.toString() ?: return false
+        if (pkg !in installedCameraPackages(this)) return false
         // Check if any shutter/capture-like button exists in the current window
         for (desc in shutterDescriptions) {
             val nodes = root.findAccessibilityNodeInfosByText(desc)

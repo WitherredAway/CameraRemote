@@ -311,10 +311,7 @@ class MainActivity : AppCompatActivity() {
             Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), PackageManager.MATCH_DEFAULT_ONLY
         )?.activityInfo?.packageName
         sb.appendLine("Default for STILL_IMAGE_CAMERA: ${defaultCamera ?: "(none)"}")
-        val cameraPackages = listOf(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA, MediaStore.INTENT_ACTION_VIDEO_CAMERA)
-            .flatMap { packageManager.queryIntentActivities(Intent(it), 0) }
-            .map { it.activityInfo.packageName }
-            .distinct()
+        val cameraPackages = CameraControlService.installedCameraPackages(this)
         for (pkg in cameraPackages) {
             try {
                 val info = packageManager.getPackageInfo(pkg, 0)
