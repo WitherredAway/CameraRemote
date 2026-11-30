@@ -239,10 +239,10 @@ class CameraControlService : AccessibilityService() {
             "zoom_in" -> requireCameraOpen { zoom(zoomIn = true, steps = 1) }
             "zoom_out" -> requireCameraOpen { zoom(zoomIn = false, steps = 1) }
             "open_gallery" -> openGallery()
-            "burst_capture" -> requireCameraOpen { burstCapture() }
+            "burst_capture" -> withCameraOpen { burstCapture() }
             "cancel_burst" -> cancelBurst()
             "capture_timer" -> captureWithTimer()
-            "preview_capture" -> requireCameraOpen { previewCapture() }
+            "preview_capture" -> withCameraOpen { previewCapture() }
             else -> {
                 Log.w(TAG, "Unknown command: $command")
                 sendStatusToWatch("unknown_command")
@@ -425,35 +425,23 @@ class CameraControlService : AccessibilityService() {
      */
     private fun capture() {
         Log.d(TAG, "capture: attempting to find and click shutter/record")
+        withCameraOpen(afterOpening = ::captureAfterOpen, whenOpen = ::doCapture)
+    }
+
+    /** Shutter commands open the camera in photo mode first when it isn't in the foreground. */
+    private fun withCameraOpen(afterOpening: (() -> Unit)? = null, whenOpen: () -> Unit) {
         val root = rootInActiveWindow
-        if (root == null) {
-            Log.d(TAG, "capture: no active window, opening camera in photo mode")
-            if (settings.isAutoOpenCameraEnabled()) {
+        val isCameraApp = root != null && isCameraAppInForeground(root)
+        root?.recycle()
+        when {
+            isCameraApp -> whenOpen()
+            settings.isAutoOpenCameraEnabled() -> {
+                Log.d(TAG, "camera not in foreground, opening it in photo mode")
                 openCamera() // Uses STILL_IMAGE_CAMERA intent = photo mode
-                handler.postDelayed({ captureAfterOpen() }, settings.getCameraLaunchDelayMs().toLong())
-            } else {
-                sendStatusToWatch("no_camera_app")
+                handler.postDelayed(afterOpening ?: whenOpen, settings.getCameraLaunchDelayMs().toLong())
             }
-            return
+            else -> sendStatusToWatch("no_camera_app")
         }
-
-        // Check if we're in a camera app by looking for any camera-like buttons
-        val isCameraApp = isCameraAppInForeground(root)
-        root.recycle()
-
-        if (!isCameraApp) {
-            Log.d(TAG, "capture: not in camera app, opening camera in photo mode")
-            if (settings.isAutoOpenCameraEnabled()) {
-                openCamera() // Uses STILL_IMAGE_CAMERA intent = photo mode
-                handler.postDelayed({ captureAfterOpen() }, settings.getCameraLaunchDelayMs().toLong())
-            } else {
-                sendStatusToWatch("no_camera_app")
-            }
-            return
-        }
-
-        // Already in a camera app — just tap the shutter/record, don't re-launch
-        doCapture()
     }
 
     private fun captureAfterOpen() {
