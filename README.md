@@ -35,6 +35,7 @@ Perfect for group photos, tripod shots, vlogging, or any time your phone is out 
 - **Double Pinch Shutter** — double pinch with your watch hand to press the shutter (toggle it with the hand button on the remote, optional per-wrist calibration from the watch's help page)
 - **Burst Capture** — toggle burst on and the shutter takes rapid photos with click-confirmed sequencing (each shot waits for shutter confirmation before the next); combine with the timer for a delayed burst
 - **Photo Preview** — toggle preview on to see each shutter photo on the watch with save/delete options
+- **Video Snap** — in video mode the preview button becomes a mini shutter: tap it while recording to grab a still without stopping
 - **Gallery Shortcut** — long-press the camera button to open your gallery
 
 ### Watch App
