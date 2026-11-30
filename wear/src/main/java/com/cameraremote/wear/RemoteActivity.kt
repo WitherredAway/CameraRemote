@@ -828,7 +828,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     }
 
     private fun vibrate() {
-        pinchDetector?.suppress(hapticDurationMs + PINCH_SUPPRESS_MS)
+        pinchDetector?.blank(hapticDurationMs + PINCH_SUPPRESS_MS)
         try {
             vibrator?.vibrate(VibrationEffect.createOneShot(hapticDurationMs, VibrationEffect.DEFAULT_AMPLITUDE))
         } catch (e: Exception) {

@@ -259,17 +259,25 @@ class DoublePinchDetector(
 
     fun stop() = sensor.stop()
 
-    /** Ignores motion for a while, e.g. our own vibration or a screen tap. */
+    /** Ignores motion for a while and forgets a half-finished double, e.g. for a screen tap. */
     fun suppress(ms: Long) {
-        ignoreUntil = maxOf(ignoreUntil, SystemClock.elapsedRealtime() + ms)
+        blank(ms)
         rule.reset()
+    }
+
+    /** Ignores motion during our own buzz or beep, but keeps a first tap from before it. */
+    fun blank(ms: Long) {
+        ignoreUntil = maxOf(ignoreUntil, SystemClock.elapsedRealtime() + ms)
     }
 
     private fun onSample(timeMs: Long, score: Float, rotation: Float) {
         // Tick before a new run starts, so motion beginning right after the quiet doesn't hold the double back
         val betweenRuns = !picker.inPeak
         val peak = picker.feed(timeMs, score, rotation)
-        if (timeMs < ignoreUntil) return
+        if (timeMs < ignoreUntil) {
+            if (peak != null) Log.d(TAG, "blanked by our own buzz or a touch: ${peak.describe()}")
+            return
+        }
         if (betweenRuns) rule.tick(timeMs)
         if (peak == null) return
         synchronized(recent) {
