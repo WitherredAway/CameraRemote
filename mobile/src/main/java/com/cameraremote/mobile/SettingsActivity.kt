@@ -59,7 +59,6 @@ class SettingsActivity : AppCompatActivity() {
         val hapticDurationInput = findViewById<EditText>(R.id.hapticDurationInput)
         val defaultTimerInput = findViewById<EditText>(R.id.defaultTimerInput)
         val vibrateCountdownSwitch = findViewById<SwitchMaterial>(R.id.vibrateCountdownSwitch)
-        val pinchShutterSwitch = findViewById<SwitchMaterial>(R.id.pinchShutterSwitch)
         val pinchSensitivityInput = findViewById<EditText>(R.id.pinchSensitivityInput)
         val pinchTimerSwitch = findViewById<SwitchMaterial>(R.id.pinchTimerSwitch)
 
@@ -78,14 +77,13 @@ class SettingsActivity : AppCompatActivity() {
         hapticDurationInput.setText(settings.getHapticDurationMs().toString())
         defaultTimerInput.setText(settings.getDefaultTimerSeconds().toString())
         vibrateCountdownSwitch.isChecked = settings.isVibrateOnCountdownEnabled()
-        pinchShutterSwitch.isChecked = settings.isPinchShutterEnabled()
         pinchSensitivityInput.setText(settings.getPinchSensitivity().toString())
         pinchTimerSwitch.isChecked = settings.isPinchUsesTimer()
 
         // Show save button when any setting changes
         val showSave = { saveButton.visibility = android.view.View.VISIBLE }
 
-        val switches = listOf(autoOpenCameraSwitch, shutterFallbackSwitch, vibrateCountdownSwitch, pinchShutterSwitch, pinchTimerSwitch)
+        val switches = listOf(autoOpenCameraSwitch, shutterFallbackSwitch, vibrateCountdownSwitch, pinchTimerSwitch)
         for (sw in switches) {
             sw.setOnCheckedChangeListener { _, _ -> showSave() }
         }
@@ -171,7 +169,6 @@ class SettingsActivity : AppCompatActivity() {
             settings.setHapticDurationMs(hapticDur)
             settings.setDefaultTimerSeconds(timerSec)
             settings.setVibrateOnCountdownEnabled(vibrateCountdownSwitch.isChecked)
-            settings.setPinchShutterEnabled(pinchShutterSwitch.isChecked)
             settings.setPinchSensitivity(pinchSensitivity)
             settings.setPinchUsesTimer(pinchTimerSwitch.isChecked)
 
