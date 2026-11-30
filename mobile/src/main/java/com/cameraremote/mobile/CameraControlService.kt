@@ -37,7 +37,6 @@ class CameraControlService : AccessibilityService() {
             private set
         val isRunning: Boolean get() = instance != null
 
-        private const val UI_DUMP_TAG = "CameraUIDump"
         private const val UI_DUMP_AFTER_COMMAND_DELAY_MS = 1200L
         // Camera screens change constantly, so mode checks are batched to at most 2 a second
         private const val SCREEN_CHECK_DELAY_MS = 500L
@@ -511,7 +510,7 @@ class CameraControlService : AccessibilityService() {
 
     /**
      * Snapshot every labelled node on the current screen (package, view id, description,
-     * text, class, state, bounds), log it under [UI_DUMP_TAG] and keep it for log export.
+     * text, class, state, bounds) and keep it for log export.
      */
     private val labelCatalog by lazy { LabelCatalog(this) }
 
@@ -557,7 +556,6 @@ class CameraControlService : AccessibilityService() {
             rootNode.recycle()
         }
         val dump = sb.toString()
-        dump.lineSequence().filter { it.isNotEmpty() }.forEach { Log.d(UI_DUMP_TAG, it) }
         synchronized(uiDumps) {
             uiDumps.addLast(dump)
             while (uiDumps.size > MAX_UI_DUMPS) uiDumps.removeFirst()
