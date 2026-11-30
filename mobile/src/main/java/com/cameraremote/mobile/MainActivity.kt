@@ -388,38 +388,15 @@ class MainActivity : AppCompatActivity() {
                     sb.appendLine("(Failed to request watch logcat: ${e.message})")
                 }
 
-                // Save to Downloads
-                val fileName = "CameraRemote-Logcat-${java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())}.txt"
-                if (Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                    // API 29+: use MediaStore.Downloads
-                    val resolver = contentResolver
-                    val contentValues = android.content.ContentValues().apply {
-                        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName)
-                        put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain")
-                        put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
-                    }
-                    val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
-                    if (uri != null) {
-                        resolver.openOutputStream(uri)?.use { it.write(sb.toString().toByteArray()) }
-                        contentValues.clear()
-                        contentValues.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
-                        resolver.update(uri, contentValues, null, null)
-                        runOnUiThread {
-                            Toast.makeText(this@MainActivity, "Logcat saved to Downloads/$fileName", Toast.LENGTH_LONG).show()
-                        }
-                    } else {
-                        runOnUiThread {
-                            Toast.makeText(this@MainActivity, "Failed to create log file", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                } else {
-                    // API 28: fallback to app-specific external files directory
-                    val dir = getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS)
-                    val file = java.io.File(dir, fileName)
-                    file.writeText(sb.toString())
-                    runOnUiThread {
-                        Toast.makeText(this@MainActivity, "Logcat saved to ${file.absolutePath}", Toast.LENGTH_LONG).show()
-                    }
+                val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+                val folder = saveToDownloads("CameraRemote-Logcat-$stamp.txt", sb.toString())
+                saveToDownloads("CameraRemote-Labels-$stamp.txt", LabelCatalog(this@MainActivity).export())
+                runOnUiThread {
+                    Toast.makeText(
+                        this@MainActivity,
+                        if (folder != null) "Logs and labels saved to $folder" else "Failed to create log file",
+                        Toast.LENGTH_LONG,
+                    ).show()
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to export debug logs", e)
@@ -430,7 +407,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openCamera() {
+    /** Saves a text file to Downloads (app documents before API 29), returning the folder or null. */
+    private fun saveToDownloads(fileName: String, text: String): String? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName)
+                put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain")
+                put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+            contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+            values.clear()
+            values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+            contentResolver.update(uri, values, null, null)
+            return "Downloads"
+        }
+        val dir = getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS)
+        java.io.File(dir, fileName).writeText(text)
+        return dir?.absolutePath
+    }
+
+        private fun openCamera() {
         try {
             val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
             startActivity(intent)
