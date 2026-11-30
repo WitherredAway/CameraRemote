@@ -83,7 +83,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private val ALWAYS_BUZZ_STATUSES = setOf("captured")
 
         private val BURST_FAILED_STATUSES = setOf(
-            "camera_not_open", "shutter_not_found", "capture_failed", "service_not_enabled"
+            "camera_not_open", "shutter_not_found", "capture_failed", "service_not_enabled",
+            "no_camera_app", "camera_open_failed"
         )
     }
 
