@@ -226,6 +226,10 @@ private val SHUTTER_KEYCODES = setOf(
             }
             return true
         }
+        if (!pinchShutterEnabled && focused == binding.btnCapture && event.keyCode in SHUTTER_KEYCODES) {
+            // Otherwise the focused shutter button would click itself and capture anyway
+            return true
+        }
         return super.dispatchKeyEvent(event)
     }
 
