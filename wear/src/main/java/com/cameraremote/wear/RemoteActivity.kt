@@ -61,6 +61,11 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private const val KEY_HAPTIC_DURATION = "haptic_duration_ms"
         private const val KEY_TIMER_SECONDS = "default_timer_seconds"
         private const val KEY_VIBRATE_COUNTDOWN = "vibrate_on_countdown"
+        private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
+        private const val KEY_PINCH_SENSITIVITY = "pinch_sensitivity"
+
+        // Our own buzzes and screen taps jolt the watch too, so pinch detection skips them
+        private const val PINCH_SUPPRESS_MS = 300L
 
         // Message/Data paths
         private const val PATH_COMMAND = "/camera_remote"
@@ -97,6 +102,10 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private var isCountdownActive = false
     private var hapticDurationMs = DEFAULT_HAPTIC_DURATION_MS.toLong()
     private var vibrateOnCountdown = true
+    private var pinchShutterEnabled = false
+    private var pinchSensitivity = 0
+    private var pinchDetector: DoublePinchDetector? = null
+    private var isActive = false
     private var captureCount = 0
     private var lastPreviewUri: String? = null
     private var lastStatus: String? = null
@@ -221,6 +230,9 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         hapticDurationMs = prefs.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
         timerSeconds = prefs.getInt(KEY_TIMER_SECONDS, DEFAULT_TIMER_SECONDS)
         vibrateOnCountdown = prefs.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
+        pinchShutterEnabled = prefs.getBoolean(KEY_PINCH_SHUTTER, false)
+        pinchSensitivity = prefs.getInt(KEY_PINCH_SENSITIVITY, 0)
+        updatePinchDetector()
 
         // Then try to load latest from DataClient
         try {
@@ -242,8 +254,14 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         hapticDurationMs = dataMap.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
         timerSeconds = dataMap.getInt(KEY_TIMER_SECONDS, DEFAULT_TIMER_SECONDS)
         vibrateOnCountdown = dataMap.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
+        val pinchChanged = pinchShutterEnabled != dataMap.getBoolean(KEY_PINCH_SHUTTER, false) ||
+            pinchSensitivity != dataMap.getInt(KEY_PINCH_SENSITIVITY, 0)
+        pinchShutterEnabled = dataMap.getBoolean(KEY_PINCH_SHUTTER, false)
+        pinchSensitivity = dataMap.getInt(KEY_PINCH_SENSITIVITY, 0)
         saveSettingsLocally()
-        Log.d(TAG, "$source: haptic=${hapticDurationMs}ms, timer=${timerSeconds}s, vibrateCountdown=$vibrateOnCountdown")
+        Log.d(TAG, "$source: haptic=${hapticDurationMs}ms, timer=${timerSeconds}s, vibrateCountdown=$vibrateOnCountdown, " +
+            "pinch=$pinchShutterEnabled, pinchSensitivity=$pinchSensitivity")
+        if (pinchChanged) updatePinchDetector()
     }
 
     private fun saveSettingsLocally() {
@@ -251,7 +269,27 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             .putInt(KEY_HAPTIC_DURATION, hapticDurationMs.toInt())
             .putInt(KEY_TIMER_SECONDS, timerSeconds)
             .putBoolean(KEY_VIBRATE_COUNTDOWN, vibrateOnCountdown)
+            .putBoolean(KEY_PINCH_SHUTTER, pinchShutterEnabled)
+            .putInt(KEY_PINCH_SENSITIVITY, pinchSensitivity)
             .apply()
+    }
+
+    /** Runs double pinch detection only while the remote is in front and the setting is on. */
+    private fun updatePinchDetector() {
+        pinchDetector?.stop()
+        pinchDetector = null
+        if (!isActive || !pinchShutterEnabled) return
+        pinchDetector = DoublePinchDetector(this, PinchProfile.load(this), pinchSensitivity) {
+            runOnUiThread {
+                Log.d(TAG, "Double pinch -> shutter")
+                triggerShutter()
+            }
+        }.also { it.start() }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        pinchDetector?.suppress(PINCH_SUPPRESS_MS)
+        return super.dispatchTouchEvent(ev)
     }
 
     private fun setupButtons() {
@@ -418,6 +456,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     override fun onResume() {
         super.onResume()
         Log.d(TAG, "onResume")
+        isActive = true
         try {
             wakeLock?.acquire()
         } catch (e: Exception) {
@@ -438,6 +477,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     override fun onPause() {
         super.onPause()
         Log.d(TAG, "onPause")
+        isActive = false
+        updatePinchDetector()
         try {
             if (wakeLock?.isHeld == true) wakeLock?.release()
         } catch (e: Exception) {
@@ -749,6 +790,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     }
 
     private fun vibrate() {
+        pinchDetector?.suppress(hapticDurationMs + PINCH_SUPPRESS_MS)
         try {
             vibrator?.vibrate(VibrationEffect.createOneShot(hapticDurationMs, VibrationEffect.DEFAULT_AMPLITUDE))
         } catch (e: Exception) {
