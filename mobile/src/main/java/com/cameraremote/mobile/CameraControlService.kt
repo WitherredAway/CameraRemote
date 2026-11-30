@@ -91,6 +91,7 @@ class CameraControlService : AccessibilityService() {
         private const val BURST_CAPTURE_INTERVAL_MS = 500L
         private const val BURST_CAPTURE_FLASH_INTERVAL_MS = 900L
         private const val BURST_SHUTTER_RETRY_DELAY_MS = 100L
+        private const val BURST_SHUTTER_MAX_RETRIES = 20
         private const val ZOOM_GESTURE_DURATION_MS = 150L
 
         // Zoom
@@ -1264,7 +1265,7 @@ class CameraControlService : AccessibilityService() {
         burstCancelled = false
         val burstCount = settings.getBurstCount()
         sendStatusToWatch("burst_$burstCount")
-        burstCaptureNext(1, burstCount)
+        burstCaptureNext(1, burstCount, retries = 0)
     }
 
     private fun cancelBurst() {
@@ -1274,7 +1275,7 @@ class CameraControlService : AccessibilityService() {
         Log.d(TAG, "Burst capture cancelled")
     }
 
-    private fun burstCaptureNext(current: Int, total: Int) {
+    private fun burstCaptureNext(current: Int, total: Int, retries: Int) {
         if (burstCancelled || current > total) return
         // Try to click the shutter button
         val clicked = findAndClickButton(shutterDescriptions)
@@ -1286,11 +1287,14 @@ class CameraControlService : AccessibilityService() {
                 true -> BURST_CAPTURE_FLASH_INTERVAL_MS
                 false -> BURST_CAPTURE_INTERVAL_MS
             }
-            handler.postDelayed({ burstCaptureNext(current + 1, total) }, interval)
-        } else {
+            handler.postDelayed({ burstCaptureNext(current + 1, total, retries = 0) }, interval)
+        } else if (retries < BURST_SHUTTER_MAX_RETRIES) {
             // Shutter not found yet, retry after a short delay (up to 2s)
             Log.d(TAG, "burstCapture: shutter not found for shot $current, retrying...")
-            handler.postDelayed({ burstCaptureNext(current, total) }, BURST_SHUTTER_RETRY_DELAY_MS)
+            handler.postDelayed({ burstCaptureNext(current, total, retries + 1) }, BURST_SHUTTER_RETRY_DELAY_MS)
+        } else {
+            Log.w(TAG, "burstCapture: shutter not found for shot $current after 2s, giving up")
+            sendStatusToWatch("shutter_not_found")
         }
     }
 
