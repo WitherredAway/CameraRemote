@@ -40,9 +40,9 @@ class PinchSensor(
         rotation = 0f
         rateSamples = 0
         rateStartMs = SystemClock.elapsedRealtime()
-        val ok = sensorManager.registerListener(this, accel, SensorManager.SENSOR_DELAY_FASTEST)
+        val ok = sensorManager.registerListener(this, accel, SAMPLING_PERIOD_US)
         sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)?.let {
-            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_FASTEST)
+            sensorManager.registerListener(this, it, SAMPLING_PERIOD_US)
         }
         return ok
     }
@@ -93,6 +93,9 @@ class PinchSensor(
         const val TAG = "PinchSensor"
         const val ROTATION_ALPHA = 0.05f
         const val RATE_WINDOW_MS = 2000L
+        // 100Hz, what the thresholds were tuned at. Faster watches would only burn battery
+        // and shift jerk per sample away from the defaults
+        const val SAMPLING_PERIOD_US = 10_000
     }
 }
 
