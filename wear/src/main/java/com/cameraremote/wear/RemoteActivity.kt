@@ -279,7 +279,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         pinchDetector?.stop()
         pinchDetector = null
         if (!isActive || !pinchShutterEnabled) return
-        pinchDetector = DoublePinchDetector(this, PinchProfile.load(this), pinchSensitivity) {
+        pinchDetector = DoublePinchDetector(this, PinchProfile.load(this), pinchSensitivity) { _, _ ->
             runOnUiThread {
                 Log.d(TAG, "Double pinch -> shutter")
                 triggerShutter()

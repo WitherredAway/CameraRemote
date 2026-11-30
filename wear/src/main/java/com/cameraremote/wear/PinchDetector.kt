@@ -139,17 +139,88 @@ class PeakPicker(var floor: Float) {
     }
 }
 
-/** Fires [onDoublePinch] when two peaks above the profile's threshold land within its timing window. */
+/**
+ * Decides which peaks make a double pinch: two taps inside the gap window, with nothing as strong
+ * for [PinchProfile.quietMs] before the first or after the second. Movement makes clusters of peaks,
+ * a double pinch is exactly two. Shared by live detection and calibration's dry runs.
+ */
+class DoublePinchRule(
+    private val profile: PinchProfile,
+    val threshold: Float,
+    private val log: (String) -> Unit = {},
+    private val onDoublePinch: (first: PinchPeak, second: PinchPeak) -> Unit
+) {
+    private var first: PinchPeak? = null
+    private var pending: Pair<PinchPeak, PinchPeak>? = null
+    private var lastActivityMs = Long.MIN_VALUE / 2
+
+    fun feed(peak: PinchPeak) {
+        tick(peak.timeMs)
+        if (peak.strength < threshold) {
+            log("near miss: ${peak.describe()} threshold=${"%.2f".format(threshold)}")
+            return
+        }
+        val quietBefore = peak.timeMs - lastActivityMs >= profile.quietMs
+        lastActivityMs = peak.timeMs
+        if (peak.rotation > profile.maxRotation) {
+            reject("wrist rotating (maxRotation=${"%.2f".format(profile.maxRotation)})", peak)
+            return
+        }
+        if (pending != null) {
+            reject("third tap right after a double", peak)
+            return
+        }
+        val prev = first
+        val gap = prev?.let { peak.timeMs - it.timeMs }
+        when {
+            prev != null && gap!! < profile.minGapMs -> log("ignored, ${gap}ms after the first tap: ${peak.describe()}")
+            prev != null && gap!! <= profile.maxGapMs -> {
+                first = null
+                pending = prev to peak
+                log("second tap, waiting for quiet: ${peak.describe()} gap=${gap}ms")
+            }
+            quietBefore -> {
+                first = peak
+                log("first tap: ${peak.describe()}")
+            }
+            else -> reject("no quiet before it", peak)
+        }
+    }
+
+    /** Fires a pending double pinch once the quiet after it has passed. */
+    fun tick(timeMs: Long) {
+        val (a, b) = pending ?: return
+        if (timeMs - b.timeMs < profile.quietMs) return
+        pending = null
+        log("double pinch: gap=${b.timeMs - a.timeMs}ms")
+        onDoublePinch(a, b)
+    }
+
+    fun reset() {
+        first = null
+        pending = null
+    }
+
+    private fun reject(reason: String, peak: PinchPeak) {
+        log("rejected, $reason: ${peak.describe()}")
+        reset()
+    }
+}
+
+/** Runs [DoublePinchRule] on the live sensor stream. */
 class DoublePinchDetector(
     context: Context,
     private val profile: PinchProfile,
     sensitivity: Int,
-    private val onDoublePinch: () -> Unit
+    onDoublePinch: (first: PinchPeak, second: PinchPeak) -> Unit
 ) {
     val threshold = profile.threshold * PinchProfile.sensitivityFactor(sensitivity)
     private val picker = PeakPicker(threshold * NEAR_MISS_FRACTION)
+    private val rule = DoublePinchRule(profile, threshold, { Log.d(TAG, it) }) { a, b ->
+        ignoreUntil = SystemClock.elapsedRealtime() + LOCKOUT_MS
+        onDoublePinch(a, b)
+    }
     private val sensor = PinchSensor(context, ::onSample)
-    private var lastPeak: PinchPeak? = null
     private var ignoreUntil = 0L
 
     fun start() {
@@ -162,31 +233,13 @@ class DoublePinchDetector(
     /** Ignores motion for a while, e.g. our own vibration or a screen tap. */
     fun suppress(ms: Long) {
         ignoreUntil = maxOf(ignoreUntil, SystemClock.elapsedRealtime() + ms)
-        lastPeak = null
+        rule.reset()
     }
 
     private fun onSample(timeMs: Long, score: Float, rotation: Float) {
-        val peak = picker.feed(timeMs, score, rotation) ?: return
+        val peak = picker.feed(timeMs, score, rotation)
         if (timeMs < ignoreUntil) return
-        if (peak.strength < threshold) {
-            Log.d(TAG, "near miss: ${peak.describe()} threshold=${"%.2f".format(threshold)}")
-            return
-        }
-        if (peak.rotation > profile.maxRotation) {
-            Log.d(TAG, "rejected, wrist rotating: ${peak.describe()} maxRotation=${"%.2f".format(profile.maxRotation)}")
-            lastPeak = null
-            return
-        }
-        val gap = lastPeak?.let { peak.timeMs - it.timeMs }
-        if (gap != null && gap in profile.minGapMs..profile.maxGapMs) {
-            Log.d(TAG, "double pinch: ${peak.describe()} gap=${gap}ms")
-            lastPeak = null
-            ignoreUntil = timeMs + LOCKOUT_MS
-            onDoublePinch()
-        } else {
-            Log.d(TAG, "pinch: ${peak.describe()} gap=${gap?.let { "${it}ms" } ?: "-"}")
-            lastPeak = peak
-        }
+        if (peak != null) rule.feed(peak) else rule.tick(timeMs)
     }
 
     private companion object {

@@ -48,6 +48,7 @@ object PinchCalibration {
         val maxGap = maxOf(minGap + MIN_WINDOW_MS, minOf(MAX_GAP_CAP_MS, (pinches.maxOf { it.gapMs } * MAX_GAP_FRACTION).toLong()))
         // Allow a bit more wrist rotation than any of your pinches had
         val maxRotation = maxOf(MIN_MAX_ROTATION, pinches.maxOf { maxOf(it.first.rotation, it.second.rotation) } * ROTATION_MARGIN)
-        return Result(PinchProfile(threshold, maxRotation, minGap, maxGap), overlaps, weakest, strongestMovement)
+        val profile = PinchProfile(threshold, maxRotation, minGap, maxGap, PinchProfile.DEFAULT.quietMs)
+        return Result(profile, overlaps, weakest, strongestMovement)
     }
 }

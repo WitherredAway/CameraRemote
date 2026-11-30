@@ -205,7 +205,7 @@ class PinchCalibrationActivity : AppCompatActivity() {
     private fun startTest(profile: PinchProfile) {
         var detected = 0
         val sensitivity = getSharedPreferences(WATCH_PREFS, MODE_PRIVATE).getInt(KEY_PINCH_SENSITIVITY, 0)
-        detector = DoublePinchDetector(this, profile, sensitivity) {
+        detector = DoublePinchDetector(this, profile, sensitivity) { _, _ ->
             handler.post {
                 detected++
                 showProgress(detected.toString())
