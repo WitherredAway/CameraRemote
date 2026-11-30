@@ -115,6 +115,10 @@ private val SHUTTER_KEYCODES = setOf(
     private var vibrator: Vibrator? = null
     private var messageClient: MessageClient? = null
     private var timerSeconds = DEFAULT_TIMER_SECONDS
+        set(value) {
+            field = value
+            if (::binding.isInitialized) binding.timerBadge.text = value.toString()
+        }
     private var countdownTimer: CountDownTimer? = null
     private var isCountdownActive = false
     private var hapticDurationMs = DEFAULT_HAPTIC_DURATION_MS.toLong()
@@ -225,11 +229,11 @@ private val SHUTTER_KEYCODES = setOf(
         sendCommand("cancel_burst")
     }
 
-    /** Burst button turns red with a cross while its countdown or a burst can be cancelled. */
+    /** Burst button turns red with a cross badge while its countdown or a burst can be cancelled. */
     private fun updateBurstButton() {
         val active = isBursting || isBurstCountdown
         binding.btnBurstTimer.setBackgroundResource(if (active) R.drawable.bg_btn_burst_cancel else R.drawable.bg_btn_burst)
-        binding.btnBurstTimer.setImageResource(if (active) R.drawable.ic_burst_cancel else R.drawable.ic_burst)
+        binding.burstBadge.visibility = if (active) View.VISIBLE else View.GONE
         binding.btnBurstTimer.contentDescription = if (active) "Cancel burst" else "Burst Timer"
     }
 
