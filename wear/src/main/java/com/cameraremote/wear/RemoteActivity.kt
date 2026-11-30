@@ -69,6 +69,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
         // Our own buzzes and screen taps jolt the watch too, so pinch detection skips them
         private const val PINCH_SUPPRESS_MS = 300L
+        private const val BUTTON_NAME_MS = 1500L
 
         // Message/Data paths
         private const val PATH_COMMAND = "/camera_remote"
@@ -157,6 +158,14 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private var isProcessingZoom = false
     private var lastZoomSentTime = 0L
     private val heartbeatHandler = Handler(Looper.getMainLooper())
+
+    private val buttonNameHandler = Handler(Looper.getMainLooper())
+    private var shownButtonName: String? = null
+    private var statusBeforeButtonName: CharSequence = ""
+    private val hideButtonName = Runnable {
+        if (binding.tvStatus.text.toString() == shownButtonName) binding.tvStatus.text = statusBeforeButtonName
+        shownButtonName = null
+    }
     private val heartbeatRunnable = object : Runnable {
         override fun run() {
             checkConnection()
@@ -437,7 +446,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         // Open camera / photo mode, long-press for gallery
         bindButton(binding.btnOpenCamera, "open_camera", "Camera")
         binding.btnOpenCamera.setOnLongClickListener {
-            vibrate()
+            showButtonName("Gallery")
             sendCommand("open_gallery")
             true
         }
@@ -469,6 +478,27 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             binding.tvStatus.text = if (timerSeconds > 0) "Timer ${timerSeconds}s" else "Timer off"
         }
         updateTimerButton()
+
+        // Hold: show the button's name and state, from the same label a screen reader uses
+        listOf(
+            binding.btnCapture, binding.btnHelp, binding.btnPinch, binding.btnVideo, binding.btnBurstTimer,
+            binding.btnFlash, binding.btnSwitch, binding.btnTimer, binding.btnPreview,
+        ).forEach { button ->
+            button.setOnLongClickListener {
+                showButtonName(button.contentDescription)
+                true
+            }
+        }
+    }
+
+    /** Flashes a button's name in the status line, then puts the previous text back. */
+    private fun showButtonName(name: CharSequence) {
+        vibrate()
+        buttonNameHandler.removeCallbacks(hideButtonName)
+        if (binding.tvStatus.text.toString() != shownButtonName) statusBeforeButtonName = binding.tvStatus.text
+        shownButtonName = name.toString()
+        binding.tvStatus.text = name
+        buttonNameHandler.postDelayed(hideButtonName, BUTTON_NAME_MS)
     }
 
     private fun startCountdown() {
@@ -548,6 +578,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         super.onDestroy()
         heartbeatHandler.removeCallbacks(heartbeatRunnable)
         recordingTimerHandler.removeCallbacks(recordingTimerRunnable)
+        buttonNameHandler.removeCallbacks(hideButtonName)
         countdownTimer?.cancel()
         toneGenerator?.release()
         try {

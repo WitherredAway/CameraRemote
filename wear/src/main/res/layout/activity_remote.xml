@@ -104,7 +104,7 @@
             android:padding="8dp"
             android:clipToOutline="true"
             android:outlineProvider="background"
-            android:contentDescription="Video Mode"
+            android:contentDescription="Video"
             app:layout_constraintCircle="@id/btnCapture"
             app:layout_constraintCircleAngle="90"
             app:layout_constraintCircleRadius="85dp" />
@@ -156,7 +156,7 @@
             android:padding="8dp"
             android:clipToOutline="true"
             android:outlineProvider="background"
-            android:contentDescription="Switch Camera"
+            android:contentDescription="Flip camera"
             app:layout_constraintCircle="@id/btnCapture"
             app:layout_constraintCircleAngle="180"
             app:layout_constraintCircleRadius="85dp" />
@@ -208,7 +208,7 @@
             android:layout_height="48dp"
             android:background="@drawable/bg_btn_camera"
             android:clipToOutline="true"
-            android:contentDescription="Open Camera"
+            android:contentDescription="Camera"
             android:outlineProvider="background"
             android:padding="8dp"
             android:scaleType="centerInside"
