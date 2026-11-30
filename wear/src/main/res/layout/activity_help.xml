@@ -422,6 +422,52 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:text="Double Pinch"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="8dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Double pinch with your watch hand to fire the shutter while this app is open. Turn it on in the phone app: Settings > Double Pinch to Capture.\n\nThe default values should work. If it misses pinches or fires on its own, calibrate it to your wrist (about 1 minute)."
+                android:textColor="#B0B0B0"
+                android:textSize="11sp"
+                android:lineSpacingExtra="2dp"
+                android:layout_marginBottom="6dp" />
+
+            <TextView
+                android:id="@+id/pinchStatusText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="?colorOutline"
+                android:textSize="11sp"
+                android:layout_marginBottom="6dp" />
+
+            <Button
+                android:id="@+id/btnCalibratePinch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Calibrate" />
+
+            <Button
+                android:id="@+id/btnResetPinch"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Reset to default" />
+
+            <!-- Divider -->
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="8dp"
+                android:background="#333333" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:text="Not working?"
                 android:textColor="#FFFFFF"
                 android:textSize="14sp"

@@ -30,6 +30,10 @@
             android:name=".HelpActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".PinchCalibrationActivity"
+            android:exported="false" />
+
         <!-- Watch log collector service -->
         <service
             android:name=".LogCollectorService"
