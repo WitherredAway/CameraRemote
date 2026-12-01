@@ -2,6 +2,7 @@ package com.cameraremote.mobile
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.ActivityNotFoundException
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
@@ -11,6 +12,7 @@ import android.graphics.Matrix
 import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.MediaStore
 import android.util.DisplayMetrics
 import android.util.Log
@@ -420,6 +422,19 @@ class CameraControlService : AccessibilityService() {
         }
     }
 
+    /** Like startActivity, but wakes the screen first when it's off. */
+    private fun startCamera(intent: Intent) {
+        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (power.isInteractive) {
+            startActivity(intent)
+            return
+        }
+        // Resolved here so a missing camera still throws to the caller's fallback
+        if (intent.resolveActivity(packageManager) == null) throw ActivityNotFoundException(intent.action)
+        Log.d(TAG, "startCamera: screen is off, waking it first")
+        startActivity(WakeScreenActivity.wrap(this, intent))
+    }
+
     private fun openCamera() {
         // Leaving video ends a recording, same as the watch assumes
         isRecording = false
@@ -429,7 +444,7 @@ class CameraControlService : AccessibilityService() {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             Log.d(TAG, "openCamera: launching STILL_IMAGE_CAMERA intent")
-            startActivity(intent)
+            startCamera(intent)
             sendStatusToWatch("camera_opened")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to open camera with STILL_IMAGE intent", e)
@@ -438,7 +453,7 @@ class CameraControlService : AccessibilityService() {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 Log.d(TAG, "openCamera: trying IMAGE_CAPTURE fallback")
-                startActivity(fallback)
+                startCamera(fallback)
                 sendStatusToWatch("camera_opened")
             } catch (e2: Exception) {
                 Log.e(TAG, "Failed to open camera (fallback)", e2)
@@ -454,7 +469,7 @@ class CameraControlService : AccessibilityService() {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             Log.d(TAG, "openVideoCamera: launching VIDEO_CAMERA intent")
-            startActivity(intent)
+            startCamera(intent)
             sendStatusToWatch("video_camera_opened")
             handler.postDelayed({ ensureVideoMode() }, settings.getCameraLaunchDelayMs().toLong())
         } catch (e: Exception) {
