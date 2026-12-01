@@ -326,8 +326,11 @@ class CameraControlService : AccessibilityService() {
 
     private fun flashStateOf(text: String?): Boolean? = when {
         text == null -> null
-        text == "ON" || text.endsWith("_ON") || text.endsWith(" ON") -> true
         text == "OFF" || text.endsWith("_OFF") || text.endsWith(" OFF") -> false
+        "AUTO" in text -> null
+        text == "ON" || text.endsWith("_ON") || text.endsWith(" ON") -> true
+        // vivo's "Aura screen light"
+        "LIGHT" in text -> true
         else -> null
     }
 
