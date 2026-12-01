@@ -20,7 +20,6 @@ object PinchCalibration {
     /** The other tap of a pair has to be at least this share of the stronger one, or it's a ripple. */
     private const val PAIR_STRENGTH_FRACTION = 0.35f
     private const val MOVEMENT_PERCENTILE = 0.9f
-    private const val MIN_GAP_FLOOR_MS = 40L
     private const val ROTATION_MARGIN = 1.5f
     private const val MIN_MAX_ROTATION = 1f
     /** A "no" in try it never raises the threshold past the weaker tap of this share of your real pinches. */
@@ -44,14 +43,15 @@ object PinchCalibration {
 
     /**
      * The two taps of a burst: its strongest peak, plus the strongest other peak that's a real tap
-     * and not a ripple, in time order. Null if there's no second tap.
+     * and not a ripple, in time order. Null if there's no second tap, or it's too close for live
+     * detection's gap window to count it.
      */
     fun pairOf(burst: List<PinchPeak>): DoublePinch? {
         val strongest = burst.maxByOrNull { it.strength } ?: return null
         val other = burst
             .filter {
                 it !== strongest && it.strength >= strongest.strength * PAIR_STRENGTH_FRACTION &&
-                    abs(it.timeMs - strongest.timeMs) >= MIN_GAP_FLOOR_MS
+                    abs(it.timeMs - strongest.timeMs) >= PinchProfile.DEFAULT.minGapMs
             }
             .maxByOrNull { it.strength } ?: return null
         val (a, b) = listOf(strongest, other).sortedBy { it.timeMs }
