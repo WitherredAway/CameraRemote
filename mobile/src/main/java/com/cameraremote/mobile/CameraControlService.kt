@@ -159,8 +159,9 @@ class CameraControlService : AccessibilityService() {
         "video", "record", "video mode", "switch to video",
         "start recording", "record video", "movie", "camcorder"
     )
-    private val videoModeLabels = listOf("video", "video mode", "movie")
-    private val photoModeLabels = listOf("photo", "photo mode")
+    // "x mode" first, so a mode tab wins over an unrelated button that's just "Photo"
+    private val videoModeLabels = listOf("video mode", "video", "movie")
+    private val photoModeLabels = listOf("photo mode", "photo")
     private val photoModeDescriptions = listOf(
         "photo", "photo mode", "switch to photo", "camera mode"
     )
@@ -533,8 +534,12 @@ class CameraControlService : AccessibilityService() {
         }
     }
 
-    private fun matchesLabel(value: String, label: String): Boolean =
-        value == label || (value.startsWith(label) && value.getOrNull(label.length) in listOf(',', ';', '.', '('))
+    /** Spaces are ignored, since e.g. vivo labels its mode tabs "VideoMode". */
+    private fun matchesLabel(value: String, label: String): Boolean {
+        val v = value.replace(" ", "")
+        val l = label.replace(" ", "")
+        return v == l || (v.startsWith(l) && v.getOrNull(l.length) in listOf(',', ';', '.', '('))
+    }
 
     /**
      * Snapshot every labelled node on the current screen (package, view id, description,
