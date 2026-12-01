@@ -72,6 +72,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
         private const val KEY_PINCH_SENSITIVITY = "pinch_sensitivity"
         private const val KEY_PINCH_TOGGLED_AT = "pinch_toggled_at"
+        private const val KEY_PINCH_PAUSES_RECORDING = "pinch_pauses_recording"
         private const val FIT_MARGIN_DP = 2
         private const val KEY_SETTINGS_TIMESTAMP = "timestamp"
 
@@ -145,6 +146,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private var lastStatus: String? = null
     private var lastStatusAt = 0L
     private var isRecording = false
+    private var pinchPausesRecording = false
         set(value) {
             field = value
             if (!value) isPaused = false
@@ -396,6 +398,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         beepOnCountdown = prefs.getBoolean(KEY_BEEP_COUNTDOWN, true)
         pinchShutterEnabled = prefs.getBoolean(KEY_PINCH_SHUTTER, false)
         pinchSensitivity = prefs.getInt(KEY_PINCH_SENSITIVITY, 0)
+        pinchPausesRecording = prefs.getBoolean(KEY_PINCH_PAUSES_RECORDING, false)
         updatePinchDetector()
 
         // Then try to load latest from DataClient
@@ -426,9 +429,10 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             pinchSensitivity != dataMap.getInt(KEY_PINCH_SENSITIVITY, 0)
         pinchShutterEnabled = syncedPinch
         pinchSensitivity = dataMap.getInt(KEY_PINCH_SENSITIVITY, 0)
+        pinchPausesRecording = dataMap.getBoolean(KEY_PINCH_PAUSES_RECORDING, false)
         saveSettingsLocally()
         Log.d(TAG, "$source: haptic=${hapticDurationMs}ms, vibrateCountdown=$vibrateOnCountdown, beepCountdown=$beepOnCountdown, " +
-            "pinch=$pinchShutterEnabled${if (keepLocalPinch) " (newer on watch)" else ""}, pinchSensitivity=$pinchSensitivity")
+            "pinch=$pinchShutterEnabled${if (keepLocalPinch) " (newer on watch)" else ""}, pinchSensitivity=$pinchSensitivity, pinchPausesRecording=$pinchPausesRecording")
         if (pinchChanged) updatePinchDetector()
         if (keepLocalPinch) sendPinchToPhone()
     }
@@ -440,6 +444,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             .putBoolean(KEY_BEEP_COUNTDOWN, beepOnCountdown)
             .putBoolean(KEY_PINCH_SHUTTER, pinchShutterEnabled)
             .putInt(KEY_PINCH_SENSITIVITY, pinchSensitivity)
+            .putBoolean(KEY_PINCH_PAUSES_RECORDING, pinchPausesRecording)
             .apply()
     }
 
@@ -485,8 +490,13 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         if (!isActive || !pinchShutterEnabled) return
         pinchDetector = DoublePinchDetector(this, PinchProfile.load(this), pinchSensitivity) { _, _ ->
             runOnUiThread {
-                Log.d(TAG, "Double pinch -> shutter")
-                triggerShutter()
+                if (pinchPausesRecording && isRecording) {
+                    Log.d(TAG, "Double pinch -> pause/resume")
+                    tapWhileRecording("toggle_pause")
+                } else {
+                    Log.d(TAG, "Double pinch -> shutter")
+                    triggerShutter()
+                }
             }
         }.also { it.start() }
     }
