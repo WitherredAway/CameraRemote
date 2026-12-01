@@ -576,7 +576,9 @@ class CameraControlService : AccessibilityService() {
                     if (!node.isVisibleToUser) add("hidden")
                 }.joinToString(",")
                 sb.appendLine("  [${i++}] desc=\"$desc\" text=\"$text\" id=$id class=$cls [$flags] bounds=${bounds.toShortString()}")
-                labels.add("desc=\"$desc\" text=\"$text\" id=$id class=$cls" + if (node.isClickable) " [button]" else "")
+                if (desc.isNotEmpty() || text.isNotEmpty() || id.isNotEmpty()) {
+                    labels.add("desc=\"$desc\" text=\"$text\" id=$id class=$cls" + if (node.isClickable) " [button]" else "")
+                }
             }
             val app = rootNode.packageName?.toString() ?: "unknown"
             labelCatalog.add("$app ${appVersion(app)}", lastScreen?.name?.lowercase() ?: LabelCatalog.UNKNOWN, labels)
