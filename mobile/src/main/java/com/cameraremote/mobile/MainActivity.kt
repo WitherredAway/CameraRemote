@@ -49,6 +49,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.padForSystemBars()
 
         try {
             val sdf = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm z", java.util.Locale.US)
