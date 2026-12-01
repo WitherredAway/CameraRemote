@@ -66,6 +66,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private const val BEEP_FIRE_MS = 600
         private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
         private const val KEY_PINCH_SENSITIVITY = "pinch_sensitivity"
+        private const val KEY_PINCH_TOGGLED_AT = "pinch_toggled_at"
+        private const val KEY_SETTINGS_TIMESTAMP = "timestamp"
 
         // Our own buzzes and screen taps jolt the watch too, so pinch detection skips them
         private const val PINCH_SUPPRESS_MS = 300L
@@ -409,14 +411,19 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         hapticDurationMs = dataMap.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
         vibrateOnCountdown = dataMap.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
         beepOnCountdown = dataMap.getBoolean(KEY_BEEP_COUNTDOWN, true)
-        val pinchChanged = pinchShutterEnabled != dataMap.getBoolean(KEY_PINCH_SHUTTER, false) ||
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        // A toggle made here while the phone was away is newer than the phone's copy, so keep it and resend
+        val keepLocalPinch = dataMap.getLong(KEY_SETTINGS_TIMESTAMP, 0) < prefs.getLong(KEY_PINCH_TOGGLED_AT, 0)
+        val syncedPinch = if (keepLocalPinch) pinchShutterEnabled else dataMap.getBoolean(KEY_PINCH_SHUTTER, false)
+        val pinchChanged = pinchShutterEnabled != syncedPinch ||
             pinchSensitivity != dataMap.getInt(KEY_PINCH_SENSITIVITY, 0)
-        pinchShutterEnabled = dataMap.getBoolean(KEY_PINCH_SHUTTER, false)
+        pinchShutterEnabled = syncedPinch
         pinchSensitivity = dataMap.getInt(KEY_PINCH_SENSITIVITY, 0)
         saveSettingsLocally()
         Log.d(TAG, "$source: haptic=${hapticDurationMs}ms, vibrateCountdown=$vibrateOnCountdown, beepCountdown=$beepOnCountdown, " +
-            "pinch=$pinchShutterEnabled, pinchSensitivity=$pinchSensitivity")
+            "pinch=$pinchShutterEnabled${if (keepLocalPinch) " (newer on watch)" else ""}, pinchSensitivity=$pinchSensitivity")
         if (pinchChanged) updatePinchDetector()
+        if (keepLocalPinch) sendPinchToPhone()
     }
 
     private fun saveSettingsLocally() {
@@ -441,10 +448,15 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         pinchShutterEnabled = !pinchShutterEnabled
         Log.d(TAG, "Pinch toggled on watch: enabled=$pinchShutterEnabled")
         saveSettingsLocally()
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+            .putLong(KEY_PINCH_TOGGLED_AT, System.currentTimeMillis())
+            .apply()
         updatePinchDetector()
         binding.tvStatus.text = binding.btnPinch.contentDescription
-        sendToPhone(PATH_PINCH, if (pinchShutterEnabled) "on" else "off")
+        sendPinchToPhone()
     }
+
+    private fun sendPinchToPhone() = sendToPhone(PATH_PINCH, if (pinchShutterEnabled) "on" else "off")
 
     private fun sendToPhone(path: String, message: String) {
         scope.launch {
