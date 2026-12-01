@@ -579,7 +579,7 @@ class CameraControlService : AccessibilityService() {
                 labels.add("desc=\"$desc\" text=\"$text\" id=$id class=$cls" + if (node.isClickable) " [button]" else "")
             }
             val app = rootNode.packageName?.toString() ?: "unknown"
-            labelCatalog.add("$app ${appVersion(app)}", lastScreen?.name?.lowercase() ?: "unknown", labels)
+            labelCatalog.add("$app ${appVersion(app)}", lastScreen?.name?.lowercase() ?: LabelCatalog.UNKNOWN, labels)
             recycleNodes(all)
             rootNode.recycle()
         }

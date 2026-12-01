@@ -26,8 +26,13 @@ class LabelCatalog(context: Context) {
         val known = apps.getOrPut(clean(app)) { LinkedHashMap() }
         var added = false
         for (label in labels) {
-            if (known.size >= MAX_LABELS_PER_APP) break
-            if (known.putIfAbsent(fold(label), screen) == null) added = true
+            val key = fold(label)
+            val seenOn = known[key]
+            if (seenOn == null && known.size >= MAX_LABELS_PER_APP) break
+            if (seenOn == null || (seenOn == UNKNOWN && screen != UNKNOWN)) {
+                known[key] = screen
+                added = true
+            }
         }
         if (added) save()
     }
@@ -53,6 +58,7 @@ class LabelCatalog(context: Context) {
 
     companion object {
         private const val MAX_LABELS_PER_APP = 300
+        const val UNKNOWN = "unknown"
 
         private fun clean(text: String) = text.replace(Regex("\\s+"), " ")
 
