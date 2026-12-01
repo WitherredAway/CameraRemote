@@ -75,6 +75,23 @@
             app:layout_constraintCircleAngle="60"
             app:layout_constraintCircleRadius="85dp" />
 
+        <!-- Double pinch toggle at 10 o'clock (300°) -->
+        <ImageButton
+            android:id="@+id/btnPinch"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="@drawable/bg_btn_off"
+            android:src="@drawable/ic_pinch"
+            android:tint="#000000"
+            android:scaleType="centerInside"
+            android:padding="6dp"
+            android:clipToOutline="true"
+            android:outlineProvider="background"
+            android:contentDescription="Pinch off"
+            app:layout_constraintCircle="@id/btnCapture"
+            app:layout_constraintCircleAngle="300"
+            app:layout_constraintCircleRadius="85dp" />
+
         <!-- Video at 3 o'clock (90°) -->
         <ImageButton
             android:id="@+id/btnVideo"
@@ -87,49 +104,42 @@
             android:padding="8dp"
             android:clipToOutline="true"
             android:outlineProvider="background"
-            android:contentDescription="Video Mode"
+            android:contentDescription="Video"
             app:layout_constraintCircle="@id/btnCapture"
             app:layout_constraintCircleAngle="90"
             app:layout_constraintCircleRadius="85dp" />
 
-        <!-- Burst Timer at 4 o'clock (120°) -->
+        <!-- Burst at 4 o'clock (120°) -->
         <ImageButton
             android:id="@+id/btnBurstTimer"
             android:layout_width="34dp"
             android:layout_height="34dp"
-            android:background="@drawable/bg_btn_burst"
+            android:background="@drawable/bg_btn_off"
             android:src="@drawable/ic_burst"
             android:tint="#000000"
             android:scaleType="centerInside"
             android:padding="5dp"
             android:clipToOutline="true"
             android:outlineProvider="background"
-            android:contentDescription="Burst Timer"
+            android:contentDescription="Burst off"
             app:layout_constraintCircle="@id/btnCapture"
             app:layout_constraintCircleAngle="120"
             app:layout_constraintCircleRadius="85dp" />
 
-        <com.cameraremote.wear.OutlineTextView
-            android:id="@+id/burstBadge"
-            style="@style/ButtonBadge"
-            android:text="×"
-            android:visibility="gone"
-            app:layout_constraintEnd_toEndOf="@id/btnBurstTimer"
-            app:layout_constraintBottom_toBottomOf="@id/btnBurstTimer" />
 
         <!-- Flash at 5 o'clock (150°) -->
         <ImageButton
             android:id="@+id/btnFlash"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:background="@drawable/bg_btn_flash"
+            android:background="@drawable/bg_btn_off"
             android:src="@drawable/ic_flash"
             android:tint="#000000"
             android:scaleType="centerInside"
             android:padding="8dp"
             android:clipToOutline="true"
             android:outlineProvider="background"
-            android:contentDescription="Toggle Flash"
+            android:contentDescription="Flash off"
             app:layout_constraintCircle="@id/btnCapture"
             app:layout_constraintCircleAngle="150"
             app:layout_constraintCircleRadius="85dp" />
@@ -146,7 +156,7 @@
             android:padding="8dp"
             android:clipToOutline="true"
             android:outlineProvider="background"
-            android:contentDescription="Switch Camera"
+            android:contentDescription="Flip camera"
             app:layout_constraintCircle="@id/btnCapture"
             app:layout_constraintCircleAngle="180"
             app:layout_constraintCircleRadius="85dp" />
@@ -179,14 +189,14 @@
             android:id="@+id/btnPreview"
             android:layout_width="34dp"
             android:layout_height="34dp"
-            android:background="@drawable/bg_btn_preview"
+            android:background="@drawable/bg_btn_off"
             android:src="@drawable/ic_preview"
             android:tint="#000000"
             android:scaleType="centerInside"
             android:padding="5dp"
             android:clipToOutline="true"
             android:outlineProvider="background"
-            android:contentDescription="Preview"
+            android:contentDescription="Preview off"
             app:layout_constraintCircle="@id/btnCapture"
             app:layout_constraintCircleAngle="240"
             app:layout_constraintCircleRadius="85dp" />
@@ -198,7 +208,7 @@
             android:layout_height="48dp"
             android:background="@drawable/bg_btn_camera"
             android:clipToOutline="true"
-            android:contentDescription="Open Camera"
+            android:contentDescription="Camera"
             android:outlineProvider="background"
             android:padding="8dp"
             android:scaleType="centerInside"

@@ -26,6 +26,15 @@
                 android:textSize="16sp"
                 android:textStyle="bold"
                 android:gravity="center"
+                android:layout_marginBottom="4dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Hold any button to see what it is"
+                android:textColor="#B0B0B0"
+                android:textSize="11sp"
+                android:gravity="center"
                 android:layout_marginBottom="12dp" />
 
             <!-- Shutter -->
@@ -59,7 +68,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Tap: capture photo\nHold: burst capture\nTap during burst: cancel"
+                        android:text="Tap: capture, using the timer, burst and preview modes\nTurns red with a ×: tap to cancel the countdown or burst"
                         android:textColor="#B0B0B0"
                         android:textSize="11sp"
                         android:lineSpacingExtra="2dp" />
@@ -185,7 +194,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Tap: toggle flash on/off"
+                        android:text="Tap: toggle flash on/off\nYellow when on. Changing flash on the phone can leave it out of date"
                         android:textColor="#B0B0B0"
                         android:textSize="11sp"
                         android:lineSpacingExtra="2dp" />
@@ -269,7 +278,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Tap: countdown then capture\nTap again: cancel timer"
+                        android:text="Tap: off → 3 → 5 → 10s\nThe shutter counts down first. Resets when the app opens\nBeeps each second at alarm volume. Turn it off in phone settings"
                         android:textColor="#B0B0B0"
                         android:textSize="11sp"
                         android:lineSpacingExtra="2dp" />
@@ -311,14 +320,14 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Tap: capture + preview photo\nSave or delete from preview"
+                        android:text="Tap: on/off. When on, shutter photos show here to save or delete\nResets when the app opens\nIn video it becomes a mini shutter: tap while recording for a still"
                         android:textColor="#B0B0B0"
                         android:textSize="11sp"
                         android:lineSpacingExtra="2dp" />
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Burst Timer -->
+            <!-- Burst -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -345,7 +354,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Burst Timer"
+                        android:text="Burst"
                         android:textColor="#FFFFFF"
                         android:textSize="13sp"
                         android:textStyle="bold" />
@@ -353,7 +362,49 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Tap: timer countdown then burst"
+                        android:text="Tap: on/off. When on, the shutter fires a burst\nResets when the app opens\nIn video it pauses and resumes while recording"
+                        android:textColor="#B0B0B0"
+                        android:textSize="11sp"
+                        android:lineSpacingExtra="2dp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Double Pinch -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="10dp">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="@drawable/bg_btn_pinch_on"
+                    android:src="@drawable/ic_pinch"
+                    android:tint="#000000"
+                    android:scaleType="centerInside"
+                    android:padding="4dp" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginStart="10dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Double Pinch"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Tap: double pinch on/off\nGreen when on, stays on after closing"
                         android:textColor="#B0B0B0"
                         android:textSize="11sp"
                         android:lineSpacingExtra="2dp" />
@@ -398,7 +449,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="During video recording:\nShutter stops the recording\nTimer shows elapsed time"
+                android:text="During video recording:\nStatus shows elapsed time\nThe timer delays the start, stopping is instant"
                 android:textColor="#B0B0B0"
                 android:textSize="11sp"
                 android:lineSpacingExtra="2dp"
@@ -411,6 +462,52 @@
                 android:textColor="#B0B0B0"
                 android:textSize="11sp"
                 android:lineSpacingExtra="2dp" />
+
+            <!-- Divider -->
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="8dp"
+                android:background="#333333" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Double Pinch"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="8dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Double pinch with your watch hand to capture while this app is open. It presses the shutter, so it follows the timer and burst, and a double pinch during a countdown or burst cancels it. It's more reliable during a countdown with countdown vibration off in phone settings, since the beep doesn't block it. Turn it on with the hand button on the remote.\n\nThe default values should work. If it misses pinches or fires on its own, calibrate it to your wrist (about 1 minute)."
+                android:textColor="#B0B0B0"
+                android:textSize="11sp"
+                android:lineSpacingExtra="2dp"
+                android:layout_marginBottom="6dp" />
+
+            <TextView
+                android:id="@+id/pinchStatusText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="?colorOutline"
+                android:textSize="11sp"
+                android:layout_marginBottom="6dp" />
+
+            <Button
+                android:id="@+id/btnCalibratePinch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Calibrate" />
+
+            <Button
+                android:id="@+id/btnResetPinch"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Reset to default" />
 
             <!-- Divider -->
             <View

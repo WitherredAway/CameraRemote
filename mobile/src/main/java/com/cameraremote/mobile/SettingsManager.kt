@@ -2,11 +2,17 @@ package com.cameraremote.mobile
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
+import com.google.android.gms.wearable.PutDataMapRequest
+import com.google.android.gms.wearable.Wearable
 
 class SettingsManager(context: Context) {
 
     companion object {
+        private const val TAG = "SettingsManager"
         private const val PREFS_NAME = "camera_remote_prefs"
+        private const val WEARABLE_SETTINGS_PATH = "/camera_remote/settings"
+        private const val KEY_TIMESTAMP = "timestamp"
 
         // Camera Control
         private const val KEY_AUTO_OPEN_CAMERA = "auto_open_camera"
@@ -19,8 +25,10 @@ class SettingsManager(context: Context) {
 
         // Watch
         private const val KEY_HAPTIC_DURATION = "haptic_duration_ms"
-        private const val KEY_DEFAULT_TIMER_SECONDS = "default_timer_seconds"
         private const val KEY_VIBRATE_ON_COUNTDOWN = "vibrate_on_countdown"
+        private const val KEY_BEEP_ON_COUNTDOWN = "beep_on_countdown"
+        private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
+        private const val KEY_PINCH_SENSITIVITY = "pinch_sensitivity"
 
         // Default values
         private const val DEFAULT_CAMERA_LAUNCH_DELAY_MS = 1500
@@ -29,11 +37,31 @@ class SettingsManager(context: Context) {
         private const val DEFAULT_GESTURE_TAP_DURATION_MS = 50
         private const val DEFAULT_FLASH_SUBMENU_DELAY_MS = 300
         private const val DEFAULT_HAPTIC_DURATION_MS = 30
-        private const val DEFAULT_TIMER_SECONDS = 3
     }
 
+    private val appContext = context.applicationContext
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    /** Pushes the watch's settings over the Wearable Data Layer. */
+    fun syncToWatch() {
+        try {
+            val putReq = PutDataMapRequest.create(WEARABLE_SETTINGS_PATH).apply {
+                dataMap.putInt(KEY_HAPTIC_DURATION, getHapticDurationMs())
+                dataMap.putBoolean(KEY_VIBRATE_ON_COUNTDOWN, isVibrateOnCountdownEnabled())
+                dataMap.putBoolean(KEY_BEEP_ON_COUNTDOWN, isBeepOnCountdownEnabled())
+                dataMap.putBoolean(KEY_PINCH_SHUTTER, isPinchShutterEnabled())
+                dataMap.putInt(KEY_PINCH_SENSITIVITY, getPinchSensitivity())
+                dataMap.putLong(KEY_TIMESTAMP, System.currentTimeMillis())
+            }
+            Wearable.getDataClient(appContext)
+                .putDataItem(putReq.asPutDataRequest().setUrgent())
+                .addOnSuccessListener { Log.d(TAG, "Watch settings synced") }
+                .addOnFailureListener { e -> Log.e(TAG, "Failed to sync watch settings", e) }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to sync watch settings", e)
+        }
+    }
 
     /** Every setting with its current value, defaults included, for debug logs. */
     fun describe(): Map<String, Any> = sortedMapOf(
@@ -45,8 +73,10 @@ class SettingsManager(context: Context) {
         KEY_GESTURE_TAP_DURATION to getGestureTapDurationMs(),
         KEY_FLASH_SUBMENU_DELAY to getFlashSubmenuDelayMs(),
         KEY_HAPTIC_DURATION to getHapticDurationMs(),
-        KEY_DEFAULT_TIMER_SECONDS to getDefaultTimerSeconds(),
-        KEY_VIBRATE_ON_COUNTDOWN to isVibrateOnCountdownEnabled()
+        KEY_VIBRATE_ON_COUNTDOWN to isVibrateOnCountdownEnabled(),
+        KEY_BEEP_ON_COUNTDOWN to isBeepOnCountdownEnabled(),
+        KEY_PINCH_SHUTTER to isPinchShutterEnabled(),
+        KEY_PINCH_SENSITIVITY to getPinchSensitivity()
     )
 
     // --- Auto-Open Camera ---
@@ -113,19 +143,31 @@ class SettingsManager(context: Context) {
         prefs.edit().putInt(KEY_HAPTIC_DURATION, durationMs).apply()
     }
 
-    // --- Default Timer ---
-
-    fun getDefaultTimerSeconds(): Int = prefs.getInt(KEY_DEFAULT_TIMER_SECONDS, DEFAULT_TIMER_SECONDS)
-
-    fun setDefaultTimerSeconds(seconds: Int) {
-        prefs.edit().putInt(KEY_DEFAULT_TIMER_SECONDS, seconds).apply()
-    }
-
     // --- Vibrate on Countdown ---
 
     fun isVibrateOnCountdownEnabled(): Boolean = prefs.getBoolean(KEY_VIBRATE_ON_COUNTDOWN, true)
 
     fun setVibrateOnCountdownEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_VIBRATE_ON_COUNTDOWN, enabled).apply()
+    }
+
+    fun isBeepOnCountdownEnabled(): Boolean = prefs.getBoolean(KEY_BEEP_ON_COUNTDOWN, true)
+
+    fun setBeepOnCountdownEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BEEP_ON_COUNTDOWN, enabled).apply()
+    }
+
+    // --- Double Pinch to Capture ---
+
+    fun isPinchShutterEnabled(): Boolean = prefs.getBoolean(KEY_PINCH_SHUTTER, false)
+
+    fun setPinchShutterEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PINCH_SHUTTER, enabled).apply()
+    }
+
+    fun getPinchSensitivity(): Int = prefs.getInt(KEY_PINCH_SENSITIVITY, 0)
+
+    fun setPinchSensitivity(sensitivity: Int) {
+        prefs.edit().putInt(KEY_PINCH_SENSITIVITY, sensitivity).apply()
     }
 }

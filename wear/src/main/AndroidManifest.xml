@@ -5,6 +5,8 @@
 
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Pinch detection needs the full sensor rate; without this Android 12+ caps it, and throws in debug builds -->
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
 
     <application
         android:allowBackup="true"
@@ -28,6 +30,10 @@
 
         <activity
             android:name=".HelpActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".PinchCalibrationActivity"
             android:exported="false" />
 
         <!-- Watch log collector service -->

@@ -37,8 +37,15 @@ class CameraControlService : AccessibilityService() {
             private set
         val isRunning: Boolean get() = instance != null
 
-        private const val UI_DUMP_TAG = "CameraUIDump"
+        // The watch repeats "open" every 30s, so a remote that died without saying "closed" times out
+        private const val REMOTE_TIMEOUT_MS = 90_000L
+        @Volatile private var remoteOpenAt = 0L
+        val isRemoteOpen: Boolean get() = System.currentTimeMillis() - remoteOpenAt < REMOTE_TIMEOUT_MS
+
         private const val UI_DUMP_AFTER_COMMAND_DELAY_MS = 1200L
+        // Camera screens change constantly, so mode checks are batched to at most 2 a second
+        private const val SCREEN_CHECK_DELAY_MS = 500L
+        private const val SECONDS_PER_MINUTE = 60
         private const val MAX_UI_DUMPS = 10
         private val uiDumps = ArrayDeque<String>()
 
@@ -87,9 +94,11 @@ class CameraControlService : AccessibilityService() {
         private const val PREVIEW_POLL_MS = 500L
         private const val PREVIEW_TIMEOUT_MS = 8000L
         private const val MS_PER_SECOND = 1000L
+        private const val TILE_TIMER_SECONDS = 3L
         private const val BURST_CAPTURE_INTERVAL_MS = 500L
         private const val BURST_CAPTURE_FLASH_INTERVAL_MS = 900L
         private const val BURST_SHUTTER_RETRY_DELAY_MS = 100L
+        private const val BURST_SHUTTER_MAX_RETRIES = 20
         private const val ZOOM_GESTURE_DURATION_MS = 150L
 
         // Zoom
@@ -103,6 +112,7 @@ class CameraControlService : AccessibilityService() {
         private const val FLASH_SUBMENU_MIN_NODE_SIZE = 10
         private const val FLASH_SUBMENU_TOOLBAR_THRESHOLD = 150
         private const val FLASH_SUBMENU_MAX_RETRIES = 1
+        private const val FLASH_TOAST_WINDOW_MS = 3000L
 
         // Preview image
         private const val PREVIEW_IN_SAMPLE_SIZE = 4
@@ -114,6 +124,7 @@ class CameraControlService : AccessibilityService() {
     private lateinit var messageClient: MessageClient
     private lateinit var settings: SettingsManager
     private var burstCancelled = false
+    private var burstNextShot: Runnable? = null
 
     // Common content descriptions for camera controls across popular camera apps
     private val shutterDescriptions = listOf(
@@ -125,6 +136,13 @@ class CameraControlService : AccessibilityService() {
         "record", "start recording", "record video", "stop recording",
         "recording", "record button"
     )
+    private val stopRecordingDescriptions = listOf("stop recording", "stop video")
+    private val startRecordingDescriptions = listOf("start recording", "record video")
+    private val recordingTimeLabels = listOf("recording time")
+    private val pauseLabels = listOf("pause", "pause recording")
+    private val resumeLabels = listOf("resume", "resume recording")
+    // Samsung's still button while recording is "Capture"
+    private val snapshotLabels = listOf("capture", "snapshot", "take snapshot", "take photo")
     private val switchCameraDescriptions = listOf(
         "switch camera", "flip camera", "toggle camera", "front camera",
         "rear camera", "rotate camera", "selfie",
@@ -158,21 +176,159 @@ class CameraControlService : AccessibilityService() {
     }
 
     private var lastCameraDetected = false
+    private var cameraPackage: String? = null
+    private var lastScreen: CameraScreen? = null
+    private var pendingScreen: CameraScreen? = null
+    private var screenCheckPending = false
+    private var lastFlashText: String? = null
+    private val screenCheck = Runnable { reportScreenChange() }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Detect when camera app opens/closes and notify watch
-        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val root = rootInActiveWindow ?: return
-            val isCameraApp = isCameraAppInForeground(root)
-            root.recycle()
-            if (isCameraApp && !lastCameraDetected) {
-                lastCameraDetected = true
-                sendStatusToWatch("camera_detected")
-                handler.postDelayed({ captureUiDump("camera detected") }, UI_DUMP_AFTER_COMMAND_DELAY_MS)
-            } else if (!isCameraApp && lastCameraDetected) {
-                lastCameraDetected = false
-            }
+        if (!isRemoteOpen) return
+        if (event?.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+            onToast(event)
+            return
         }
+        // Detect when camera app opens/closes and notify watch
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) checkForegroundApp()
+        if (lastCameraDetected && event?.packageName?.toString() == cameraPackage) scheduleScreenCheck()
+    }
+
+    private fun checkForegroundApp() {
+        val root = rootInActiveWindow ?: return
+        val isCameraApp = isCameraAppInForeground(root)
+        val pkg = root.packageName?.toString()
+        root.recycle()
+        if (isCameraApp && !lastCameraDetected) {
+            lastCameraDetected = true
+            cameraPackage = pkg
+            sendStatusToWatch("camera_detected")
+            handler.postDelayed({ captureUiDump("camera detected") }, UI_DUMP_AFTER_COMMAND_DELAY_MS)
+        } else if (!isCameraApp && lastCameraDetected) {
+            forgetCamera()
+        }
+    }
+
+    private fun forgetCamera() {
+        lastCameraDetected = false
+        cameraPackage = null
+        lastScreen = null
+        pendingScreen = null
+    }
+
+    private fun scheduleScreenCheck() {
+        if (screenCheckPending) return
+        screenCheckPending = true
+        handler.postDelayed(screenCheck, SCREEN_CHECK_DELAY_MS)
+    }
+
+    /** Camera events are ignored until the watch remote opens, then the current screen is read fresh. */
+    fun onRemotePresence(open: Boolean) {
+        val wasOpen = isRemoteOpen
+        remoteOpenAt = if (open) System.currentTimeMillis() else 0L
+        Log.d(TAG, "Watch remote ${if (open) "open" else "closed"}")
+        if (open == wasOpen) return
+        recordHistory("remote ${if (open) "open" else "closed"}")
+        forgetCamera()
+        if (open) {
+            checkForegroundApp()
+            if (lastCameraDetected) scheduleScreenCheck()
+        }
+    }
+
+    /** Toasts carry no Notification. Samsung refuses flash on low battery with one instead of the menu. */
+    private fun onToast(event: AccessibilityEvent) {
+        if (event.parcelableData is android.app.Notification || event.packageName?.toString() != cameraPackage) return
+        val text = event.text.joinToString(" ")
+        recordHistory("  toast: $text")
+        if (System.currentTimeMillis() - flashAttemptAt < FLASH_TOAST_WINDOW_MS && text.contains("battery", ignoreCase = true)) {
+            flashAttemptAt = 0
+            flashBlocked = true
+            sendStatusToWatch("flash_low_battery")
+        }
+    }
+
+    /** Tells the watch when the camera's mode changes, including changes made on the phone. */
+    private fun reportScreenChange() {
+        screenCheckPending = false
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() != cameraPackage) {
+            root.recycle()
+            return
+        }
+        reportFlashChange(root)
+        val screen = readCameraScreen(root)
+        if (screen == lastScreen) pendingScreen = null
+        if (screen == null || screen == lastScreen) {
+            root.recycle()
+            return
+        }
+        // Mode animations show in-between frames (e.g. "Take picture" under "Video, Mode"),
+        // so a new mode only counts once it reads the same twice in a row
+        if (screen != pendingScreen) {
+            pendingScreen = screen
+            root.recycle()
+            scheduleScreenCheck()
+            return
+        }
+        pendingScreen = null
+        val elapsed = if (screen.isRecording) recordingElapsedSeconds(root) else 0
+        root.recycle()
+        lastScreen = screen
+        Log.d(TAG, "Camera screen is now $screen")
+        // Hand-made changes like a pause otherwise never show up in exported logs
+        captureUiDump("screen is now $screen")
+        isRecording = screen.isRecording
+        sendStatusToWatch(
+            when (screen) {
+                CameraScreen.PHOTO -> "mode_photo"
+                CameraScreen.VIDEO -> "mode_video"
+                CameraScreen.RECORDING -> "mode_recording:$elapsed"
+                CameraScreen.PAUSED -> "mode_paused:$elapsed"
+            }
+        )
+    }
+
+    /**
+     * Samsung keeps the flash state in the flash button's text, e.g. BACK_TORCH_OFF, so a
+     * change made on the phone reaches the watch. Auto and unknown texts are left alone.
+     */
+    private fun reportFlashChange(root: AccessibilityNodeInfo) {
+        val text = readFlashButtonText(root)
+        if (text == null || text == lastFlashText) return
+        lastFlashText = text
+        val on = flashStateOf(text)
+        Log.d(TAG, "Flash button text is now '$text' (on=$on)")
+        if (on == null || on == flashOn) return
+        flashOn = on
+        sendStatusToWatch(if (on) "phone_flash_on" else "phone_flash_off")
+    }
+
+    private fun readFlashButtonText(root: AccessibilityNodeInfo): String? {
+        val nodes = root.findAccessibilityNodeInfosByText("flash")
+        val text = nodes.firstOrNull { it.contentDescription?.toString().equals("flash", ignoreCase = true) }
+            ?.text?.toString()?.uppercase()
+        for (node in nodes) node.recycle()
+        return text
+    }
+
+    private fun flashStateOf(text: String?): Boolean? = when {
+        text == null -> null
+        text.endsWith("_ON") -> true
+        text.endsWith("_OFF") -> false
+        else -> null
+    }
+
+    /** Reads an on-screen recording clock like 00:01:07 or 01:07, 0 when there isn't one. */
+    private fun recordingElapsedSeconds(root: AccessibilityNodeInfo): Int {
+        val clock = Regex("""^\d{1,2}(:\d{2}){1,2}$""")
+        val nodes = findAllNodes(root)
+        val seconds = nodes.firstNotNullOfOrNull { node ->
+            node.text?.toString()?.trim()?.takeIf { clock.matches(it) }
+                ?.split(':')?.fold(0) { total, part -> total * SECONDS_PER_MINUTE + part.toInt() }
+        }
+        recycleNodes(nodes)
+        return seconds ?: 0
     }
 
     override fun onInterrupt() {
@@ -209,6 +365,8 @@ class CameraControlService : AccessibilityService() {
     fun handleCommand(command: String) {
         Log.d(TAG, "handleCommand: $command")
         recordHistory("command $command")
+        // A command means the remote is open, even if its "open" got lost
+        onRemotePresence(true)
 
         // Parse zoom commands with steps: "zoom_in:3" or "zoom_out:2"
         // Handle delete_preview with URI parameter
@@ -232,16 +390,21 @@ class CameraControlService : AccessibilityService() {
         when (command) {
             "open_camera" -> openCamera()
             "capture" -> capture()
+            "video_snap" -> requireCameraOpen { videoSnap() }
+            "toggle_pause" -> requireCameraOpen { togglePause() }
             "open_video" -> openVideoCamera()
             "switch_camera" -> requireCameraOpen { switchCamera() }
             "toggle_flash" -> requireCameraOpen { toggleFlash() }
             "zoom_in" -> requireCameraOpen { zoom(zoomIn = true, steps = 1) }
             "zoom_out" -> requireCameraOpen { zoom(zoomIn = false, steps = 1) }
             "open_gallery" -> openGallery()
-            "burst_capture" -> requireCameraOpen { burstCapture() }
+            "burst_capture" -> {
+                burstCancelled = false
+                withCameraOpen { inPhotoModeOrShutter { burstCapture() } }
+            }
             "cancel_burst" -> cancelBurst()
             "capture_timer" -> captureWithTimer()
-            "preview_capture" -> requireCameraOpen { previewCapture() }
+            "preview_capture" -> withCameraOpen { inPhotoModeOrShutter { previewCapture() } }
             else -> {
                 Log.w(TAG, "Unknown command: $command")
                 sendStatusToWatch("unknown_command")
@@ -250,6 +413,8 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun openCamera() {
+        // Leaving video ends a recording, same as the watch assumes
+        isRecording = false
         if (switchModeInApp(toVideo = false)) return
         try {
             val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
@@ -373,8 +538,13 @@ class CameraControlService : AccessibilityService() {
 
     /**
      * Snapshot every labelled node on the current screen (package, view id, description,
-     * text, class, state, bounds), log it under [UI_DUMP_TAG] and keep it for log export.
+     * text, class, state, bounds) and keep it for log export.
      */
+    private val labelCatalog by lazy { LabelCatalog(this) }
+
+    private fun appVersion(pkg: String): String =
+        try { "v" + packageManager.getPackageInfo(pkg, 0).versionName } catch (_: Exception) { "v?" }
+
     private fun captureUiDump(label: String) {
         val rootNode = try { rootInActiveWindow } catch (e: Exception) { null }
         val time = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())
@@ -389,6 +559,7 @@ class CameraControlService : AccessibilityService() {
             val all = findAllNodes(rootNode)
             sb.appendLine("--- [$time] $label: package=${rootNode.packageName} nodes=${all.size} ---")
             var i = 0
+            val labels = mutableListOf<String>()
             for (node in all) {
                 val desc = node.contentDescription?.toString() ?: ""
                 val text = node.text?.toString() ?: ""
@@ -405,12 +576,16 @@ class CameraControlService : AccessibilityService() {
                     if (!node.isVisibleToUser) add("hidden")
                 }.joinToString(",")
                 sb.appendLine("  [${i++}] desc=\"$desc\" text=\"$text\" id=$id class=$cls [$flags] bounds=${bounds.toShortString()}")
+                if (desc.isNotEmpty() || text.isNotEmpty() || id.isNotEmpty()) {
+                    labels.add("desc=\"$desc\" text=\"$text\" id=$id class=$cls" + if (node.isClickable) " [button]" else "")
+                }
             }
+            val app = rootNode.packageName?.toString() ?: "unknown"
+            labelCatalog.add("$app ${appVersion(app)}", lastScreen?.name?.lowercase() ?: LabelCatalog.UNKNOWN, labels)
             recycleNodes(all)
             rootNode.recycle()
         }
         val dump = sb.toString()
-        dump.lineSequence().filter { it.isNotEmpty() }.forEach { Log.d(UI_DUMP_TAG, it) }
         synchronized(uiDumps) {
             uiDumps.addLast(dump)
             while (uiDumps.size > MAX_UI_DUMPS) uiDumps.removeFirst()
@@ -424,35 +599,23 @@ class CameraControlService : AccessibilityService() {
      */
     private fun capture() {
         Log.d(TAG, "capture: attempting to find and click shutter/record")
+        withCameraOpen(afterOpening = ::captureAfterOpen, whenOpen = ::doCapture)
+    }
+
+    /** Shutter commands open the camera in photo mode first when it isn't in the foreground. */
+    private fun withCameraOpen(afterOpening: (() -> Unit)? = null, whenOpen: () -> Unit) {
         val root = rootInActiveWindow
-        if (root == null) {
-            Log.d(TAG, "capture: no active window, opening camera in photo mode")
-            if (settings.isAutoOpenCameraEnabled()) {
+        val isCameraApp = root != null && isCameraAppInForeground(root)
+        root?.recycle()
+        when {
+            isCameraApp -> whenOpen()
+            settings.isAutoOpenCameraEnabled() -> {
+                Log.d(TAG, "camera not in foreground, opening it in photo mode")
                 openCamera() // Uses STILL_IMAGE_CAMERA intent = photo mode
-                handler.postDelayed({ captureAfterOpen() }, settings.getCameraLaunchDelayMs().toLong())
-            } else {
-                sendStatusToWatch("no_camera_app")
+                handler.postDelayed(afterOpening ?: whenOpen, settings.getCameraLaunchDelayMs().toLong())
             }
-            return
+            else -> sendStatusToWatch("no_camera_app")
         }
-
-        // Check if we're in a camera app by looking for any camera-like buttons
-        val isCameraApp = isCameraAppInForeground(root)
-        root.recycle()
-
-        if (!isCameraApp) {
-            Log.d(TAG, "capture: not in camera app, opening camera in photo mode")
-            if (settings.isAutoOpenCameraEnabled()) {
-                openCamera() // Uses STILL_IMAGE_CAMERA intent = photo mode
-                handler.postDelayed({ captureAfterOpen() }, settings.getCameraLaunchDelayMs().toLong())
-            } else {
-                sendStatusToWatch("no_camera_app")
-            }
-            return
-        }
-
-        // Already in a camera app — just tap the shutter/record, don't re-launch
-        doCapture()
     }
 
     private fun captureAfterOpen() {
@@ -495,35 +658,45 @@ class CameraControlService : AccessibilityService() {
         }
     }
 
-    /**
-     * Check if the camera is currently in video mode by looking for record buttons
-     * but no photo shutter buttons.
-     */
-    private fun isInVideoMode(existingRoot: AccessibilityNodeInfo? = null): Boolean {
-        val root = existingRoot ?: rootInActiveWindow ?: return false
-        var hasRecord = false
-        var hasShutter = false
+    private enum class CameraScreen {
+        PHOTO, VIDEO, RECORDING, PAUSED;
 
-        for (desc in recordDescriptions) {
-            val nodes = root.findAccessibilityNodeInfosByText(desc)
-            if (nodes.isNotEmpty()) {
-                hasRecord = true
-                for (node in nodes) node.recycle()
-                break
-            }
+        val isRecording get() = this == RECORDING || this == PAUSED
+    }
+
+    private fun hasNodeWithText(root: AccessibilityNodeInfo, labels: List<String>): Boolean =
+        labels.any { label ->
+            val nodes = root.findAccessibilityNodeInfosByText(label)
+            val found = nodes.isNotEmpty()
+            for (node in nodes) node.recycle()
+            found
         }
-        for (desc in shutterDescriptions) {
-            val nodes = root.findAccessibilityNodeInfosByText(desc)
-            if (nodes.isNotEmpty()) {
-                hasShutter = true
-                for (node in nodes) node.recycle()
-                break
-            }
+
+    /**
+     * Reads the camera's mode off the screen. Recording is checked first, since Samsung's
+     * snapshot button while recording is labelled "Capture" and looks like a photo shutter.
+     */
+    private fun readCameraScreen(existingRoot: AccessibilityNodeInfo? = null): CameraScreen? {
+        val root = existingRoot ?: rootInActiveWindow ?: return null
+        val screen = when {
+            hasNodeWithText(root, stopRecordingDescriptions) ->
+                if (hasNodeWithText(root, resumeLabels)) CameraScreen.PAUSED else CameraScreen.RECORDING
+            hasNodeWithText(root, startRecordingDescriptions) -> CameraScreen.VIDEO
+            // A recording timer with no stop button is a start/stop animation, and its "Capture" isn't a shutter
+            hasNodeWithText(root, recordingTimeLabels) -> null
+            // Apps without those labels: a record button and no shutter means video
+            hasNodeWithText(root, recordDescriptions) && !hasNodeWithText(root, shutterDescriptions) ->
+                CameraScreen.VIDEO
+            hasNodeWithText(root, shutterDescriptions) -> CameraScreen.PHOTO
+            // Half-drawn screens mid-animation, unknown rather than photo
+            else -> null
         }
         if (existingRoot == null) root.recycle()
-        Log.d(TAG, "isInVideoMode: hasRecord=$hasRecord, hasShutter=$hasShutter")
-        return hasRecord && !hasShutter
+        return screen
     }
+
+    private fun isInVideoMode(existingRoot: AccessibilityNodeInfo? = null): Boolean =
+        readCameraScreen(existingRoot).let { it != null && it != CameraScreen.PHOTO }
 
     /**
      * Try to switch from video mode to photo mode by clicking a "Photo" mode tab/button.
@@ -532,6 +705,7 @@ class CameraControlService : AccessibilityService() {
         Log.d(TAG, "switchToPhotoMode: looking for photo mode button")
         if (findAndClickButton(photoModeDescriptions)) {
             Log.d(TAG, "switchToPhotoMode: clicked photo mode button")
+            isRecording = false
             sendStatusToWatch("photo_mode")
             return true
         }
@@ -539,14 +713,56 @@ class CameraControlService : AccessibilityService() {
         return false
     }
 
+    /** A still taken mid-recording. Only clicks while recording, so it can't hit the real shutter. */
+    private fun videoSnap() {
+        if (readCameraScreen()?.isRecording == true && clickExactLabel(snapshotLabels)) {
+            sendStatusToWatch("snap_taken")
+        } else {
+            sendStatusToWatch("snap_not_found")
+        }
+    }
+
+    /** Pauses a running recording or resumes a paused one, only while a stop button is on screen. */
+    private fun togglePause() {
+        val status = when (readCameraScreen()) {
+            CameraScreen.RECORDING -> if (clickExactLabel(pauseLabels)) "recording_paused" else null
+            CameraScreen.PAUSED -> if (clickExactLabel(resumeLabels)) "recording_resumed" else null
+            else -> null
+        }
+        sendStatusToWatch(status ?: "pause_not_found")
+    }
+
+    /** Burst and preview only work on photos, so in video they fall back to a plain shutter press. */
+    private fun inPhotoModeOrShutter(photoAction: () -> Unit) {
+        if (isInVideoMode()) doCapture() else photoAction()
+    }
+
     private fun doCapture() {
-        // If currently recording video, stop the recording first
+        val screen = readCameraScreen()
+        Log.d(TAG, "doCapture: screen=$screen")
+        when (screen) {
+            CameraScreen.RECORDING, CameraScreen.PAUSED -> if (findAndClickButton(stopRecordingDescriptions)) {
+                isRecording = false
+                sendStatusToWatch("recording_stopped")
+                return
+            }
+            CameraScreen.VIDEO -> if (findAndClickButton(startRecordingDescriptions)) {
+                isRecording = true
+                sendStatusToWatch("recording_started")
+                return
+            }
+            else -> {}
+        }
+        // Apps without clear start/stop labels: if currently recording, stop it first
         if (isRecording) {
             if (findAndClickButton(recordDescriptions)) {
                 isRecording = false
                 sendStatusToWatch("recording_stopped")
                 return
             }
+            // No stop button on screen, so it was stopped or left on the phone
+            Log.d(TAG, "doCapture: no stop button, recording already ended")
+            isRecording = false
         }
         // Try photo shutter buttons FIRST — camera apps may have "record"
         // nodes even in photo mode, so we must prioritize shutter
@@ -727,6 +943,8 @@ class CameraControlService : AccessibilityService() {
         // 2. After submenu opens, find submenu options by their node bounds
         //    (leftmost = off, rightmost = on) — no hardcoded coords
         Log.d(TAG, "toggleFlash: flashOn=$flashOn")
+        flashAttemptAt = System.currentTimeMillis()
+        flashBlocked = false
 
         // Dump nodes only in debug builds
         if (BuildConfig.DEBUG) dumpVisibleNodes()
@@ -794,8 +1012,15 @@ class CameraControlService : AccessibilityService() {
      * All items share desc='Flash', so we must check the text field.
      */
     private var flashSubmenuRetries = 0
+    private var flashAttemptAt = 0L
+    private var flashBlocked = false
 
     private fun selectFlashSubmenuOption() {
+        if (flashBlocked) {
+            Log.d(TAG, "Flash refused by the camera, leaving it as is")
+            flashSubmenuRetries = 0
+            return
+        }
         if (BuildConfig.DEBUG) dumpVisibleNodes()
 
         val rootNode = rootInActiveWindow ?: run {
@@ -898,10 +1123,12 @@ class CameraControlService : AccessibilityService() {
             return
         }
 
-        // After retry, assume the first click toggled it
+        // No menu: trust the button's own state text if it has one (Samsung's torch in video),
+        // otherwise assume the click toggled it, as one-tap flash buttons do
         flashSubmenuRetries = 0
-        flashOn = !flashOn
-        Log.d(TAG, "No flash submenu options found after retry, assuming toggle -> flash ${if (flashOn) "on" else "off"}")
+        val shown = rootInActiveWindow?.let { root -> flashStateOf(readFlashButtonText(root)).also { root.recycle() } }
+        flashOn = shown ?: !flashOn
+        Log.d(TAG, "No flash submenu, ${if (shown != null) "button shows" else "assuming toggle"} -> flash ${if (flashOn) "on" else "off"}")
         sendStatusToWatch(if (flashOn) "flash_on" else "flash_off")
     }
 
@@ -1258,6 +1485,7 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun openGallery() {
+        isRecording = false
         try {
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 type = "image/*"
@@ -1272,20 +1500,21 @@ class CameraControlService : AccessibilityService() {
     }
 
     private fun burstCapture() {
-        burstCancelled = false
+        if (burstCancelled) return
         val burstCount = settings.getBurstCount()
         sendStatusToWatch("burst_$burstCount")
-        burstCaptureNext(1, burstCount)
+        burstCaptureNext(1, burstCount, retries = 0)
     }
 
     private fun cancelBurst() {
         burstCancelled = true
-        handler.removeCallbacksAndMessages(null)
+        burstNextShot?.let { handler.removeCallbacks(it) }
+        burstNextShot = null
         sendStatusToWatch("burst_cancelled")
         Log.d(TAG, "Burst capture cancelled")
     }
 
-    private fun burstCaptureNext(current: Int, total: Int) {
+    private fun burstCaptureNext(current: Int, total: Int, retries: Int) {
         if (burstCancelled || current > total) return
         // Try to click the shutter button
         val clicked = findAndClickButton(shutterDescriptions)
@@ -1297,18 +1526,28 @@ class CameraControlService : AccessibilityService() {
                 true -> BURST_CAPTURE_FLASH_INTERVAL_MS
                 false -> BURST_CAPTURE_INTERVAL_MS
             }
-            handler.postDelayed({ burstCaptureNext(current + 1, total) }, interval)
-        } else {
+            scheduleBurstShot(interval) { burstCaptureNext(current + 1, total, retries = 0) }
+        } else if (retries < BURST_SHUTTER_MAX_RETRIES) {
             // Shutter not found yet, retry after a short delay (up to 2s)
             Log.d(TAG, "burstCapture: shutter not found for shot $current, retrying...")
-            handler.postDelayed({ burstCaptureNext(current, total) }, BURST_SHUTTER_RETRY_DELAY_MS)
+            scheduleBurstShot(BURST_SHUTTER_RETRY_DELAY_MS) { burstCaptureNext(current, total, retries + 1) }
+        } else {
+            Log.w(TAG, "burstCapture: shutter not found for shot $current after 2s, giving up")
+            sendStatusToWatch("shutter_not_found")
         }
     }
 
+    /** Kept so a cancel only drops the burst's next shot, not other pending work. */
+    private fun scheduleBurstShot(delayMs: Long, shot: () -> Unit) {
+        val next = Runnable(shot)
+        burstNextShot = next
+        handler.postDelayed(next, delayMs)
+    }
+
+    /** The tile's timer button. The remote's timer runs on the watch. */
     private fun captureWithTimer() {
-        val timerSec = settings.getDefaultTimerSeconds()
-        sendStatusToWatch("timer_${timerSec}s")
-        handler.postDelayed({ capture() }, timerSec * 1000L)
+        sendStatusToWatch("timer_${TILE_TIMER_SECONDS}s")
+        handler.postDelayed({ capture() }, TILE_TIMER_SECONDS * MS_PER_SECOND)
     }
 
     private fun createNotificationChannel() {

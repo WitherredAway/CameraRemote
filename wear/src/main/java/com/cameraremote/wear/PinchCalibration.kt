@@ -1,0 +1,105 @@
+package com.cameraremote.wear
+
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** Works out a [PinchProfile] from recorded double pinches and normal arm movement. */
+object PinchCalibration {
+    /** Low enough to catch soft pinches while recording, high enough to skip sensor noise. */
+    const val RECORD_FLOOR = 0.5f
+    const val PINCHES_NEEDED = 5
+    /** A gap this long ends a double pinch while recording. */
+    const val PAIR_END_MS = 700L
+
+    private const val MARGIN = 1.2f
+    /** Below this the threshold fires on sensor noise. */
+    private const val THRESHOLD_FLOOR = 1f
+    /** Where the threshold sits under your typical pinch: catch most, not every last ripple. */
+    private const val TYPICAL_FRACTION = 0.6f
+    private const val OVERLAP_FRACTION = 0.7f
+    /** The other tap of a pair has to be at least this share of the stronger one, or it's a ripple. */
+    private const val PAIR_STRENGTH_FRACTION = 0.35f
+    private const val MOVEMENT_PERCENTILE = 0.9f
+    private const val ROTATION_MARGIN = 1.5f
+    private const val MIN_MAX_ROTATION = 1f
+    /** A "no" in try it never raises the threshold past the weaker tap of this share of your real pinches. */
+    private const val KEEP_PINCHES_PERCENTILE = 0.1f
+    /** A "missed one" in try it lowers the threshold by this much. */
+    private const val MISSED_FACTOR = 0.85f
+
+    data class DoublePinch(val first: PinchPeak, val second: PinchPeak) {
+        val weaker get() = minOf(first.strength, second.strength)
+        val gapMs get() = second.timeMs - first.timeMs
+        fun describe() = "first=[${first.describe()}] second=[${second.describe()}] gap=${gapMs}ms"
+    }
+
+    data class Result(
+        val profile: PinchProfile,
+        /** Normal movement got about as strong as your pinches, so expect misfires. */
+        val overlaps: Boolean,
+        val typicalPinch: Float,
+        val movementLevel: Float
+    )
+
+    /**
+     * The two taps of a burst: its strongest peak, plus the strongest other peak that's a real tap
+     * and not a ripple, in time order. Null if there's no second tap, or it's too close for live
+     * detection's gap window to count it.
+     */
+    fun pairOf(burst: List<PinchPeak>): DoublePinch? {
+        val strongest = burst.maxByOrNull { it.strength } ?: return null
+        val other = burst
+            .filter {
+                it !== strongest && it.strength >= strongest.strength * PAIR_STRENGTH_FRACTION &&
+                    abs(it.timeMs - strongest.timeMs) >= PinchProfile.DEFAULT.minGapMs
+            }
+            .maxByOrNull { it.strength } ?: return null
+        val (a, b) = listOf(strongest, other).sortedBy { it.timeMs }
+        return DoublePinch(a, b)
+    }
+
+    fun compute(pinches: List<DoublePinch>, movement: List<PinchPeak>): Result {
+        // Allow a bit more wrist rotation than any of your pinches had
+        val maxRotation = maxOf(MIN_MAX_ROTATION, pinches.maxOf { maxOf(it.first.rotation, it.second.rotation) } * ROTATION_MARGIN)
+        val typical = median(pinches.map { it.weaker })
+        // Movement the rotation veto already throws away doesn't need the threshold to beat it
+        val movementLevel = percentile(movement.filter { it.rotation <= maxRotation }.map { it.strength }, MOVEMENT_PERCENTILE)
+        // Overlapping means the threshold can't clear movement while still catching most of your pinches
+        val overlaps = movementLevel * MARGIN >= typical * OVERLAP_FRACTION
+        // Sit between the two when they're apart, otherwise favour catching pinches
+        val threshold = maxOf(
+            THRESHOLD_FLOOR,
+            if (overlaps) typical * OVERLAP_FRACTION else minOf(typical * TYPICAL_FRACTION, (typical + movementLevel) / 2)
+                .coerceAtLeast(movementLevel * MARGIN)
+                .coerceAtMost(typical * OVERLAP_FRACTION)
+        )
+        // The gap window stays fixed, so slow calibration pinches can't block fast ones later
+        val default = PinchProfile.DEFAULT
+        val profile = PinchProfile(threshold, maxRotation, default.minGapMs, default.maxGapMs, default.quietMs)
+        return Result(profile, overlaps, typical, movementLevel)
+    }
+
+    /**
+     * A "no" from try it: raise the threshold above that false double pinch, but keep ~90% of [realPinches]
+     * (calibration plus "yes" answers) above it. [factor] is the sensitivity nudge.
+     */
+    fun afterFalsePositive(profile: PinchProfile, falsePinch: DoublePinch, realPinches: List<DoublePinch>, factor: Float): PinchProfile {
+        val cap = percentile(realPinches.map { it.weaker }, KEEP_PINCHES_PERCENTILE) / factor
+        return profile.copy(threshold = maxOf(profile.threshold, minOf(falsePinch.weaker * MARGIN / factor, cap)))
+    }
+
+    /** A "missed one" from try it: lower the threshold, but stay above the false pinches you said no to. */
+    fun afterMissed(profile: PinchProfile, strongestFalse: Float, factor: Float) =
+        profile.copy(
+            threshold = maxOf(THRESHOLD_FLOOR, strongestFalse * MARGIN / factor, profile.threshold * MISSED_FACTOR)
+                .coerceAtMost(profile.threshold)
+        )
+
+    private fun median(values: List<Float>) = percentile(values, 0.5f)
+
+    private fun percentile(values: List<Float>, fraction: Float): Float {
+        if (values.isEmpty()) return 0f
+        val sorted = values.sorted()
+        return sorted[((sorted.size - 1) * fraction).roundToInt()]
+    }
+}

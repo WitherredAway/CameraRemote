@@ -2,6 +2,8 @@ package com.cameraremote.wear
 
 import android.os.Build
 import android.util.Log
+import java.io.ByteArrayOutputStream
+import java.util.zip.GZIPOutputStream
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
@@ -14,6 +16,8 @@ class LogCollectorService : WearableListenerService() {
 
     companion object {
         private const val TAG = "LogCollectorService"
+        private const val LOGCAT_LINES = 5000
+        private const val MAX_PAYLOAD_BYTES = 90_000
     }
 
     private fun watchInfo(): String = buildString {
@@ -32,29 +36,38 @@ class LogCollectorService : WearableListenerService() {
             Log.d(TAG, "Logcat request received from phone")
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-t", "2000"))
+                    val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-t", "$LOGCAT_LINES"))
                     val logcatOutput = process.inputStream.bufferedReader().readText()
-                    val header = watchInfo()
-                    val responseBytes = (header + logcatOutput).toByteArray(Charsets.UTF_8)
+                    val payload = fitPayload(watchInfo(), logcatOutput)
 
                     val nodes = Wearable.getNodeClient(this@LogCollectorService).connectedNodes.await()
                     for (node in nodes) {
-                        // WearOS MessageClient has ~100KB limit; truncate if needed
-                        val payload = if (responseBytes.size > 80_000) {
-                            val truncated = logcatOutput.takeLast(78_000)
-                            "$header(Truncated \u2014 showing last 78KB of logcat)\n$truncated".toByteArray(Charsets.UTF_8)
-                        } else {
-                            responseBytes
-                        }
                         Wearable.getMessageClient(this@LogCollectorService)
                             .sendMessage(node.id, "/logcat_response", payload)
                             .await()
                     }
-                    Log.d(TAG, "Sent logcat response (${responseBytes.size} bytes)")
+                    Log.d(TAG, "Sent logcat response (${payload.size} bytes gzipped)")
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to send logcat response", e)
                 }
             }
         }
     }
+
+    /** Gzips the logs, dropping the oldest quarter until they fit the MessageClient's ~100KB limit. */
+    private fun fitPayload(header: String, logcat: String): ByteArray {
+        var text = logcat
+        var note = ""
+        while (true) {
+            val bytes = gzip(header + note + text)
+            if (bytes.size <= MAX_PAYLOAD_BYTES || text.length < 1000) return bytes
+            text = text.takeLast(text.length * 3 / 4).substringAfter('\n')
+            note = "(Truncated \u2014 showing the last ${text.lines().size} lines of logcat)\n"
+        }
+    }
+
+    private fun gzip(text: String): ByteArray =
+        ByteArrayOutputStream().also { out ->
+            GZIPOutputStream(out).use { it.write(text.toByteArray(Charsets.UTF_8)) }
+        }.toByteArray()
 }

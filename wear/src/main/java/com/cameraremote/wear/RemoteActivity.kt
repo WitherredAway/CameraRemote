@@ -3,7 +3,8 @@ package com.cameraremote.wear
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.os.Build
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.os.Handler
@@ -12,7 +13,6 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.os.VibratorManager
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
@@ -46,7 +46,6 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
         // Defaults
         private const val DEFAULT_HAPTIC_DURATION_MS = 15
-        private const val DEFAULT_TIMER_SECONDS = 3
 
         // Timing
         private const val RECORDING_TIMER_INTERVAL_MS = 500L
@@ -55,19 +54,40 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private const val MS_PER_SECOND = 1000L
         private const val SECONDS_PER_MINUTE = 60
 
-        // Timer duration cycle (long-press to cycle)
-        private val TIMER_DURATION_OPTIONS = intArrayOf(3, 5, 10)
+        // Timer button cycle, 0 = off
+        private val TIMER_OPTIONS = intArrayOf(0, 3, 5, 10)
 
         // SharedPreferences
         private const val PREFS_NAME = "watch_settings"
         private const val KEY_HAPTIC_DURATION = "haptic_duration_ms"
-        private const val KEY_TIMER_SECONDS = "default_timer_seconds"
         private const val KEY_VIBRATE_COUNTDOWN = "vibrate_on_countdown"
+        private const val KEY_BEEP_COUNTDOWN = "beep_on_countdown"
+        private const val BEEP_TICK_MS = 120
+        private const val BEEP_FIRE_MS = 600
+        private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
+        private const val KEY_PINCH_SENSITIVITY = "pinch_sensitivity"
+        private const val KEY_PINCH_TOGGLED_AT = "pinch_toggled_at"
+        private const val KEY_SETTINGS_TIMESTAMP = "timestamp"
+
+        // Our own buzzes and screen taps jolt the watch too, so pinch detection skips them
+        private const val PINCH_SUPPRESS_MS = 300L
+        // Logged buzz shakes faded within ~180ms of the buzz starting
+        private const val FEEDBACK_TAIL_MS = 200L
+        private const val BUTTON_NAME_MS = 1500L
+        private const val PAUSE = "Pause"
+        private const val RESUME = "Resume"
+        private const val SNAP_PHOTO = "Snap photo"
+        private const val WHILE_RECORDING = "While recording"
+        private const val PHONE_MODE_PREFIX = "mode_"
+        private const val PHONE_FLASH_PREFIX = "phone_flash_"
+        private val RECORDING_ENDED_STATUSES = setOf("camera_opened", "photo_mode", "gallery_opened")
 
         // Message/Data paths
         private const val PATH_COMMAND = "/camera_remote"
         private const val PATH_STATUS = "/camera_remote/status"
         private const val PATH_SETTINGS = "/camera_remote/settings"
+        private const val PATH_PINCH = "/camera_remote/pinch"
+        private const val PATH_PRESENCE = "/camera_remote/presence"
         private const val PATH_PREVIEW = "/camera_remote/preview"
 
         // Zoom
@@ -81,7 +101,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private val ALWAYS_BUZZ_STATUSES = setOf("captured")
 
         private val BURST_FAILED_STATUSES = setOf(
-            "camera_not_open", "shutter_not_found", "capture_failed", "service_not_enabled"
+            "camera_not_open", "shutter_not_found", "capture_failed", "service_not_enabled",
+            "no_camera_app", "camera_open_failed"
         )
     }
 
@@ -90,33 +111,71 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private val scope = CoroutineScope(Dispatchers.IO + scopeJob)
     private var vibrator: Vibrator? = null
     private var messageClient: MessageClient? = null
-    private var timerSeconds = DEFAULT_TIMER_SECONDS
+    // Not saved, so the timer is off every time the app opens
+    private var timerSeconds = 0
         set(value) {
             field = value
-            if (::binding.isInitialized) binding.timerBadge.text = value.toString()
+            updateTimerButton()
         }
     private var countdownTimer: CountDownTimer? = null
     private var isCountdownActive = false
+        set(value) { field = value; updateShutterIcon() }
     private var hapticDurationMs = DEFAULT_HAPTIC_DURATION_MS.toLong()
     private var vibrateOnCountdown = true
+    private var beepOnCountdown = true
+    // Alarm stream at full volume so the countdown is loud, following the watch's alarm volume
+    private val toneGenerator by lazy {
+        runCatching { ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME) }
+            .onFailure { Log.w(TAG, "Beep not available", it) }
+            .getOrNull()
+    }
+    private var pinchShutterEnabled = false
+        set(value) { field = value; updatePinchButton() }
+    private var pinchSensitivity = 0
+    private var pinchDetector: DoublePinchDetector? = null
+    private var isActive = false
     private var captureCount = 0
     private var lastPreviewUri: String? = null
     private var lastStatus: String? = null
     private var lastStatusAt = 0L
     private var isRecording = false
-        set(value) { field = value; updateShutterIcon() }
+        set(value) {
+            field = value
+            if (!value) isPaused = false
+            updateShutterIcon()
+            runOnUiThread {
+                updateBurstButton()
+                updatePreviewButton()
+            }
+        }
+    private var isPaused = false
+        set(value) { field = value; runOnUiThread { updateBurstButton() } }
+    private var pausedAt = 0L
     private var isVideoMode = false
-        set(value) { field = value; updateShutterIcon() }
+        set(value) {
+            field = value
+            updateShutterIcon()
+            runOnUiThread {
+                updateBurstButton()
+                updatePreviewButton()
+            }
+        }
     private var isBursting = false
+        set(value) { field = value; updateShutterIcon() }
+    // Not saved, so burst is off every time the app opens
+    private var burstMode = false
         set(value) { field = value; updateBurstButton() }
-    private var isBurstCountdown = false
-        set(value) { field = value; updateBurstButton() }
+    private var previewMode = false
+        set(value) { field = value; updatePreviewButton() }
+    // Only known from the phone's flash_on / flash_off replies, so it starts off
+    private var flashOn = false
+        set(value) { field = value; updateFlashButton() }
     private var wakeLock: PowerManager.WakeLock? = null
     private var recordingStartTime = 0L
     private val recordingTimerHandler = Handler(Looper.getMainLooper())
     private val recordingTimerRunnable = object : Runnable {
         override fun run() {
-            if (isRecording) {
+            if (isRecording && !isPaused) {
                 val elapsed = (System.currentTimeMillis() - recordingStartTime) / MS_PER_SECOND
                 val mins = elapsed / SECONDS_PER_MINUTE
                 val secs = elapsed % SECONDS_PER_MINUTE
@@ -129,9 +188,18 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private var isProcessingZoom = false
     private var lastZoomSentTime = 0L
     private val heartbeatHandler = Handler(Looper.getMainLooper())
+
+    private val buttonNameHandler = Handler(Looper.getMainLooper())
+    private var shownButtonName: String? = null
+    private var statusBeforeButtonName: CharSequence = ""
+    private val hideButtonName = Runnable {
+        if (binding.tvStatus.text.toString() == shownButtonName) binding.tvStatus.text = statusBeforeButtonName
+        shownButtonName = null
+    }
     private val heartbeatRunnable = object : Runnable {
         override fun run() {
             checkConnection()
+            sendToPhone(PATH_PRESENCE, "open")
             heartbeatHandler.postDelayed(this, HEARTBEAT_INTERVAL_MS)
         }
     }
@@ -147,13 +215,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         applyDynamicBackground()
 
         vibrator = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val vm = getSystemService(VibratorManager::class.java)
-                vm?.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                getSystemService(Vibrator::class.java)
-            }
+            defaultVibrator()
         } catch (e: Exception) {
             Log.w(TAG, "Vibrator not available", e)
             null
@@ -190,15 +252,19 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         Log.d(TAG, "onCreate completed")
     }
 
-    /** Shutter shows a red dot in video mode and a red square while recording. */
+    /** Shutter shows a red dot in video mode, a red square while recording, and turns red with a × while it cancels. */
     private fun updateShutterIcon() = runOnUiThread {
+        val cancels = isCountdownActive || isBursting
+        binding.btnCapture.setBackgroundResource(if (cancels) R.drawable.bg_btn_shutter_cancel else R.drawable.bg_btn_shutter)
         binding.btnCapture.setImageResource(
             when {
+                cancels -> R.drawable.ic_shutter_cancel
                 isRecording -> R.drawable.ic_shutter_stop
                 isVideoMode -> R.drawable.ic_shutter_record
                 else -> 0
             }
         )
+        binding.btnCapture.contentDescription = if (cancels) "Cancel" else "Capture"
     }
 
     private fun cancelBurst() {
@@ -206,20 +272,112 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         sendCommand("cancel_burst")
     }
 
-    /** Burst button turns red with a cross badge while its countdown or a burst can be cancelled. */
     private fun updateBurstButton() {
-        val active = isBursting || isBurstCountdown
-        binding.btnBurstTimer.setBackgroundResource(if (active) R.drawable.bg_btn_burst_cancel else R.drawable.bg_btn_burst)
-        binding.burstBadge.visibility = if (active) View.VISIBLE else View.GONE
-        binding.btnBurstTimer.contentDescription = if (active) "Cancel burst" else "Burst Timer"
+        if (!::binding.isInitialized) return
+        // In video the burst slot pauses and resumes the recording
+        if (isVideoMode) {
+            showWhileRecording(
+                binding.btnBurstTimer, R.drawable.bg_btn_white, R.drawable.bg_btn_disabled,
+                if (isPaused) R.drawable.ic_play else R.drawable.ic_pause,
+                if (isPaused) getColor(R.color.shutter_record) else null,
+                if (isPaused) RESUME else PAUSE,
+            )
+            return
+        }
+        binding.btnBurstTimer.setImageResource(R.drawable.ic_burst)
+        showToggle(binding.btnBurstTimer, burstMode, R.drawable.bg_btn_burst)
+        binding.btnBurstTimer.contentDescription = if (burstMode) "Burst on" else "Burst off"
     }
 
-    private fun triggerShutter() {
+    private fun updateTimerButton() {
+        if (!::binding.isInitialized) return
+        val on = timerSeconds > 0
+        showToggle(binding.btnTimer, on, R.drawable.bg_btn_timer)
+        binding.timerBadge.text = timerSeconds.toString()
+        binding.timerBadge.visibility = if (on) View.VISIBLE else View.GONE
+        binding.btnTimer.contentDescription = if (on) "Timer ${timerSeconds}s" else "Timer off"
+    }
+
+    private fun updatePreviewButton() {
+        if (!::binding.isInitialized) return
+        // In video the preview slot is a mini shutter for stills mid-recording
+        if (isVideoMode) {
+            showWhileRecording(binding.btnPreview, R.drawable.bg_btn_shutter, R.drawable.bg_btn_shutter_disabled, null, null, SNAP_PHOTO)
+            return
+        }
+        binding.btnPreview.setImageResource(R.drawable.ic_preview)
+        showToggle(binding.btnPreview, previewMode, R.drawable.bg_btn_preview)
+        binding.btnPreview.contentDescription = if (previewMode) "Preview on" else "Preview off"
+    }
+
+    private fun updateFlashButton() = runOnUiThread {
+        showToggle(binding.btnFlash, flashOn, R.drawable.bg_btn_flash)
+        binding.btnFlash.contentDescription = if (flashOn) "Flash on" else "Flash off"
+    }
+
+    /** Mode buttons are gray when off and their own color when on. */
+    private fun showToggle(button: ImageButton, on: Boolean, onBackground: Int) {
+        button.setBackgroundResource(if (on) onBackground else R.drawable.bg_btn_off)
+        button.clearColorFilter()
+    }
+
+    /** Video's snap and pause buttons only work mid-recording, so they're dark gray until then. */
+    /** [iconColor] null keeps the layout's black tint. */
+    private fun showWhileRecording(
+        button: ImageButton, background: Int, idleBackground: Int, icon: Int?, iconColor: Int?, name: String,
+    ) {
+        button.setBackgroundResource(if (isRecording) background else idleBackground)
+        if (icon == null) button.setImageDrawable(null) else button.setImageResource(icon)
+        val color = if (isRecording) iconColor else getColor(R.color.icon_disabled)
+        if (color == null) button.clearColorFilter() else button.setColorFilter(color)
+        button.contentDescription = if (isRecording) name else "$name, ${WHILE_RECORDING.lowercase()}"
+    }
+
+    private fun tapWhileRecording(command: String) {
         vibrate()
-        if (isBursting) {
-            cancelBurst()
+        if (isRecording) sendCommand(command) else binding.tvStatus.text = WHILE_RECORDING
+    }
+
+    /** Freezes the rec timer while paused, and carries on from the same time after. */
+    private fun followPause(paused: Boolean) = runOnUiThread {
+        if (paused == isPaused || !isRecording) return@runOnUiThread
+        val now = System.currentTimeMillis()
+        if (paused) {
+            pausedAt = now
+            recordingTimerHandler.removeCallbacks(recordingTimerRunnable)
+            binding.tvStatus.text = formatStatus("recording_paused")
         } else {
-            sendCommand("capture")
+            recordingStartTime += now - pausedAt
+            recordingTimerHandler.post(recordingTimerRunnable)
+        }
+        isPaused = paused
+    }
+
+
+    /** The one shutter path for the button, the back button and double pinch. */
+    private fun triggerShutter() {
+        Log.d(TAG, "Shutter: timer=${timerSeconds}s burst=$burstMode preview=$previewMode video=$isVideoMode " +
+            "recording=$isRecording counting=$isCountdownActive bursting=$isBursting")
+        vibrate()
+        when {
+            isCountdownActive -> cancelCountdown()
+            isBursting -> cancelBurst()
+            // Stopping a recording never waits for the timer
+            isRecording || timerSeconds == 0 -> fireShutter()
+            else -> startCountdown()
+        }
+    }
+
+    /** Burst and preview are ignored in video mode, where the shutter starts or stops recording. */
+    private fun fireShutter() {
+        when {
+            isVideoMode -> sendCommand("capture")
+            burstMode -> {
+                isBursting = true
+                sendCommand("burst_capture")
+            }
+            previewMode -> sendCommand("preview_capture")
+            else -> sendCommand("capture")
         }
     }
 
@@ -227,8 +385,11 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         // Load from local cache first
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         hapticDurationMs = prefs.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
-        timerSeconds = prefs.getInt(KEY_TIMER_SECONDS, DEFAULT_TIMER_SECONDS)
         vibrateOnCountdown = prefs.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
+        beepOnCountdown = prefs.getBoolean(KEY_BEEP_COUNTDOWN, true)
+        pinchShutterEnabled = prefs.getBoolean(KEY_PINCH_SHUTTER, false)
+        pinchSensitivity = prefs.getInt(KEY_PINCH_SENSITIVITY, 0)
+        updatePinchDetector()
 
         // Then try to load latest from DataClient
         try {
@@ -248,18 +409,84 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
 
     private fun applySyncedSettings(dataMap: DataMap, source: String) {
         hapticDurationMs = dataMap.getInt(KEY_HAPTIC_DURATION, DEFAULT_HAPTIC_DURATION_MS).toLong()
-        timerSeconds = dataMap.getInt(KEY_TIMER_SECONDS, DEFAULT_TIMER_SECONDS)
         vibrateOnCountdown = dataMap.getBoolean(KEY_VIBRATE_COUNTDOWN, true)
+        beepOnCountdown = dataMap.getBoolean(KEY_BEEP_COUNTDOWN, true)
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        // A toggle made here while the phone was away is newer than the phone's copy, so keep it and resend
+        val keepLocalPinch = dataMap.getLong(KEY_SETTINGS_TIMESTAMP, 0) < prefs.getLong(KEY_PINCH_TOGGLED_AT, 0)
+        val syncedPinch = if (keepLocalPinch) pinchShutterEnabled else dataMap.getBoolean(KEY_PINCH_SHUTTER, false)
+        val pinchChanged = pinchShutterEnabled != syncedPinch ||
+            pinchSensitivity != dataMap.getInt(KEY_PINCH_SENSITIVITY, 0)
+        pinchShutterEnabled = syncedPinch
+        pinchSensitivity = dataMap.getInt(KEY_PINCH_SENSITIVITY, 0)
         saveSettingsLocally()
-        Log.d(TAG, "$source: haptic=${hapticDurationMs}ms, timer=${timerSeconds}s, vibrateCountdown=$vibrateOnCountdown")
+        Log.d(TAG, "$source: haptic=${hapticDurationMs}ms, vibrateCountdown=$vibrateOnCountdown, beepCountdown=$beepOnCountdown, " +
+            "pinch=$pinchShutterEnabled${if (keepLocalPinch) " (newer on watch)" else ""}, pinchSensitivity=$pinchSensitivity")
+        if (pinchChanged) updatePinchDetector()
+        if (keepLocalPinch) sendPinchToPhone()
     }
 
     private fun saveSettingsLocally() {
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
             .putInt(KEY_HAPTIC_DURATION, hapticDurationMs.toInt())
-            .putInt(KEY_TIMER_SECONDS, timerSeconds)
             .putBoolean(KEY_VIBRATE_COUNTDOWN, vibrateOnCountdown)
+            .putBoolean(KEY_BEEP_COUNTDOWN, beepOnCountdown)
+            .putBoolean(KEY_PINCH_SHUTTER, pinchShutterEnabled)
+            .putInt(KEY_PINCH_SENSITIVITY, pinchSensitivity)
             .apply()
+    }
+
+    private fun updatePinchButton() {
+        if (!::binding.isInitialized) return
+        showToggle(binding.btnPinch, pinchShutterEnabled, R.drawable.bg_btn_pinch_on)
+        binding.btnPinch.contentDescription = if (pinchShutterEnabled) "Pinch on" else "Pinch off"
+    }
+
+    /** Flips double pinch here and tells the phone, so its next settings sync doesn't flip it back. */
+    private fun togglePinch() {
+        vibrate()
+        pinchShutterEnabled = !pinchShutterEnabled
+        Log.d(TAG, "Pinch toggled on watch: enabled=$pinchShutterEnabled")
+        saveSettingsLocally()
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+            .putLong(KEY_PINCH_TOGGLED_AT, System.currentTimeMillis())
+            .apply()
+        updatePinchDetector()
+        binding.tvStatus.text = binding.btnPinch.contentDescription
+        sendPinchToPhone()
+    }
+
+    private fun sendPinchToPhone() = sendToPhone(PATH_PINCH, if (pinchShutterEnabled) "on" else "off")
+
+    private fun sendToPhone(path: String, message: String) {
+        scope.launch {
+            try {
+                val mc = messageClient ?: return@launch
+                for (node in Wearable.getNodeClient(this@RemoteActivity).connectedNodes.await()) {
+                    mc.sendMessage(node.id, path, message.toByteArray()).await()
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to send $path $message", e)
+            }
+        }
+    }
+
+    /** Runs double pinch detection only while the remote is in front and the setting is on. */
+    private fun updatePinchDetector() {
+        pinchDetector?.stop()
+        pinchDetector = null
+        if (!isActive || !pinchShutterEnabled) return
+        pinchDetector = DoublePinchDetector(this, PinchProfile.load(this), pinchSensitivity) { _, _ ->
+            runOnUiThread {
+                Log.d(TAG, "Double pinch -> shutter")
+                triggerShutter()
+            }
+        }.also { it.start() }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        pinchDetector?.suppress(PINCH_SUPPRESS_MS)
+        return super.dispatchTouchEvent(ev)
     }
 
     private fun setupButtons() {
@@ -272,45 +499,31 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             Log.d(TAG, "Button bound: $label -> ${button.id}")
         }
 
-        // Preview button
+        // Preview: tap toggles it, and shutter photos get sent back to the watch while it's on
         binding.btnPreview.setOnClickListener {
+            if (isVideoMode) {
+                tapWhileRecording("video_snap")
+                return@setOnClickListener
+            }
             vibrate()
-            sendCommand("preview_capture")
+            previewMode = !previewMode
+            Log.d(TAG, "Preview mode: $previewMode")
+            binding.tvStatus.text = binding.btnPreview.contentDescription
         }
+        updatePreviewButton()
 
-        // Burst Timer button: countdown then burst capture
+        // Burst: tap toggles it, and the shutter fires a burst while it's on
         binding.btnBurstTimer.setOnClickListener {
+            if (isVideoMode) {
+                tapWhileRecording("toggle_pause")
+                return@setOnClickListener
+            }
             vibrate()
-            if (isBurstCountdown) {
-                Log.d(TAG, "Burst clicked: cancelling countdown")
-                cancelCountdown()
-                return@setOnClickListener
-            }
-            if (isBursting) {
-                Log.d(TAG, "Burst clicked: cancelling burst")
-                cancelBurst()
-                return@setOnClickListener
-            }
-            countdownTimer?.cancel()
-            isCountdownActive = true
-            isBurstCountdown = true
-            val totalMs = timerSeconds * COUNTDOWN_TICK_MS
-            countdownTimer = object : CountDownTimer(totalMs, COUNTDOWN_TICK_MS) {
-                override fun onTick(millisUntilFinished: Long) {
-                    val secondsLeft = (millisUntilFinished / MS_PER_SECOND) + 1
-                    runOnUiThread { binding.tvStatus.text = "Burst $secondsLeft\u2026" }
-                    if (vibrateOnCountdown) vibrate()
-                }
-                override fun onFinish() {
-                    isCountdownActive = false
-                    isBurstCountdown = false
-                    isBursting = true
-                    sendCommand("burst_capture")
-                    runOnUiThread { binding.tvStatus.text = "Burst!" }
-                    vibrate()
-                }
-            }.start()
+            burstMode = !burstMode
+            Log.d(TAG, "Burst mode: $burstMode")
+            binding.tvStatus.text = binding.btnBurstTimer.contentDescription
         }
+        updateBurstButton()
 
         // Preview overlay buttons
         binding.btnPreviewSave.setOnClickListener {
@@ -327,34 +540,22 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             binding.tvStatus.text = "Deleted"
         }
 
-        // Shutter: tap to capture (or cancel burst if bursting), long-press for burst mode
         binding.btnCapture.setOnClickListener {
-            vibrate()
-            if (isBursting) {
-                Log.d(TAG, "Shutter clicked: cancelling burst")
-                cancelBurst()
-            } else {
-                Log.d(TAG, "Shutter clicked: capture")
-                sendCommand("capture")
-            }
-        }
-        binding.btnCapture.setOnLongClickListener {
-            vibrate()
-            isBursting = true
-            sendCommand("burst_capture")
-            true
+            Log.d(TAG, "Shutter clicked")
+            triggerShutter()
         }
 
         // Open camera / photo mode, long-press for gallery
         bindButton(binding.btnOpenCamera, "open_camera", "Camera")
         binding.btnOpenCamera.setOnLongClickListener {
-            vibrate()
+            showButtonName("Gallery")
             sendCommand("open_gallery")
             true
         }
 
-        // Flash toggle on/off
+        // Flash toggle on/off, lit from what the phone reports back
         bindButton(binding.btnFlash, "toggle_flash", "Flash")
+        updateFlashButton()
 
         // Flip / switch camera
         bindButton(binding.btnSwitch, "switch_camera", "Switch")
@@ -362,38 +563,49 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         // Video mode
         bindButton(binding.btnVideo, "open_video", "Video")
 
+        binding.btnPinch.setOnClickListener { togglePinch() }
+        updatePinchButton()
+
         // Help button
         binding.btnHelp.setOnClickListener {
             vibrate()
             startActivity(Intent(this, HelpActivity::class.java))
         }
 
-        // Timer: tap to start/cancel countdown, long-press to change duration
+        // Timer: tap cycles off -> 3 -> 5 -> 10, and the shutter counts down from it
         binding.btnTimer.setOnClickListener {
             vibrate()
-            if (isCountdownActive) {
-                Log.d(TAG, "Timer clicked: cancelling countdown")
-                cancelCountdown()
-            } else {
-                Log.d(TAG, "Timer clicked: starting ${timerSeconds}s countdown")
-                startCountdown()
-            }
+            timerSeconds = TIMER_OPTIONS[(TIMER_OPTIONS.indexOf(timerSeconds) + 1) % TIMER_OPTIONS.size]
+            Log.d(TAG, "Timer set to ${timerSeconds}s")
+            binding.tvStatus.text = binding.btnTimer.contentDescription
         }
-        binding.btnTimer.setOnLongClickListener {
-            timerSeconds = when (timerSeconds) {
-                3 -> 5
-                5 -> 10
-                else -> 3
+        updateTimerButton()
+
+        // Hold: show the button's name and state, from the same label a screen reader uses
+        listOf(
+            binding.btnCapture, binding.btnHelp, binding.btnPinch, binding.btnVideo, binding.btnBurstTimer,
+            binding.btnFlash, binding.btnSwitch, binding.btnTimer, binding.btnPreview,
+        ).forEach { button ->
+            button.setOnLongClickListener {
+                showButtonName(button.contentDescription)
+                true
             }
-            vibrate()
-            binding.tvStatus.text = "Timer: ${timerSeconds}s"
-            true
         }
     }
 
+    /** Flashes a button's name in the status line, then puts the previous text back. */
+    private fun showButtonName(name: CharSequence) {
+        vibrate()
+        buttonNameHandler.removeCallbacks(hideButtonName)
+        if (binding.tvStatus.text.toString() != shownButtonName) statusBeforeButtonName = binding.tvStatus.text
+        shownButtonName = name.toString()
+        binding.tvStatus.text = name
+        buttonNameHandler.postDelayed(hideButtonName, BUTTON_NAME_MS)
+    }
+
     private fun startCountdown() {
+        Log.d(TAG, "Timer: starting ${timerSeconds}s countdown")
         countdownTimer?.cancel()
-        isBurstCountdown = false
         isCountdownActive = true
         binding.tvStatus.text = "$timerSeconds"
         countdownTimer = object : CountDownTimer(timerSeconds * COUNTDOWN_TICK_MS, COUNTDOWN_TICK_MS) {
@@ -403,6 +615,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
                     binding.tvStatus.text = "$secondsLeft"
                 }
                 if (vibrateOnCountdown) vibrate()
+                beep(BEEP_TICK_MS)
             }
             override fun onFinish() {
                 isCountdownActive = false
@@ -410,7 +623,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
                     binding.tvStatus.text = "Capturing..."
                 }
                 vibrate()
-                sendCommand("capture")
+                beep(BEEP_FIRE_MS)
+                fireShutter()
             }
         }.start()
     }
@@ -419,13 +633,13 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         countdownTimer?.cancel()
         countdownTimer = null
         isCountdownActive = false
-        isBurstCountdown = false
         binding.tvStatus.text = "Cancelled"
     }
 
     override fun onResume() {
         super.onResume()
         Log.d(TAG, "onResume")
+        isActive = true
         try {
             wakeLock?.acquire()
         } catch (e: Exception) {
@@ -440,18 +654,23 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             Log.e(TAG, "Failed to add listeners", e)
         }
         checkConnection()
+        // The phone only watches the camera while the remote is open
+        sendToPhone(PATH_PRESENCE, "open")
         heartbeatHandler.postDelayed(heartbeatRunnable, HEARTBEAT_INTERVAL_MS)
     }
 
     override fun onPause() {
         super.onPause()
         Log.d(TAG, "onPause")
+        isActive = false
+        updatePinchDetector()
         try {
             if (wakeLock?.isHeld == true) wakeLock?.release()
         } catch (e: Exception) {
             Log.w(TAG, "Failed to release wake lock", e)
         }
         heartbeatHandler.removeCallbacks(heartbeatRunnable)
+        sendToPhone(PATH_PRESENCE, "closed")
         try {
             messageClient?.removeListener(this)
             Wearable.getDataClient(this).removeListener(this)
@@ -464,7 +683,9 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         super.onDestroy()
         heartbeatHandler.removeCallbacks(heartbeatRunnable)
         recordingTimerHandler.removeCallbacks(recordingTimerRunnable)
+        buttonNameHandler.removeCallbacks(hideButtonName)
         countdownTimer?.cancel()
+        toneGenerator?.release()
         try {
             if (wakeLock?.isHeld == true) wakeLock?.release()
         } catch (e: Exception) {
@@ -539,13 +760,40 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     private fun formatCommand(command: String): String {
         return when {
             command == "open_camera" -> "Opening..."
-            command == "capture" -> "Capture"
+            command == "capture" || command == "preview_capture" -> "Capture"
+            command == "burst_capture" -> "Burst"
             command == "toggle_flash" -> "Flash..."
             command == "switch_camera" -> "Switching..."
             command == "open_video" -> "Video..."
+            command == "video_snap" -> "Snap..."
+            command == "toggle_pause" -> if (isPaused) "Resuming..." else "Pausing..."
             command.startsWith("zoom_in") -> "Zoom +"
             command.startsWith("zoom_out") -> "Zoom \u2212"
             else -> command
+        }
+    }
+
+    /**
+     * The phone saw the camera's mode change on screen, often by hand on the phone.
+     * Updates quietly, no buzz, and a recording picks up at its real elapsed time.
+     */
+    private fun followPhoneMode(mode: String) {
+        val paused = mode.startsWith("paused")
+        val recording = paused || mode.startsWith("recording")
+        val elapsedSeconds = mode.substringAfter(':', "0").toLongOrNull() ?: 0L
+        runOnUiThread {
+            isVideoMode = mode != "photo"
+            if (recording && !isRecording) {
+                isRecording = true
+                recordingStartTime = System.currentTimeMillis() - elapsedSeconds * MS_PER_SECOND
+                recordingTimerHandler.removeCallbacks(recordingTimerRunnable)
+                recordingTimerHandler.post(recordingTimerRunnable)
+            } else if (!recording && isRecording) {
+                isRecording = false
+                recordingTimerHandler.removeCallbacks(recordingTimerRunnable)
+                binding.tvStatus.text = formatStatus("recording_stopped")
+            }
+            if (recording) followPause(paused)
         }
     }
 
@@ -553,14 +801,29 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         if (messageEvent.path == PATH_STATUS) {
             val status = String(messageEvent.data)
             Log.d(TAG, "Status received from phone: $status")
+            // Flash changed by hand on the phone: just recolor the button, quietly
+            if (status.startsWith(PHONE_FLASH_PREFIX)) {
+                runOnUiThread { flashOn = status == "${PHONE_FLASH_PREFIX}on" }
+                return
+            }
+            if (status.startsWith(PHONE_MODE_PREFIX)) {
+                followPhoneMode(status.removePrefix(PHONE_MODE_PREFIX))
+                return
+            }
             if (status == "captured") captureCount++
             when (status) {
                 "video_camera_opened", "recording_started" -> isVideoMode = true
                 "camera_opened", "photo_mode" -> isVideoMode = false
+                "flash_on" -> flashOn = true
+                "flash_off" -> flashOn = false
+                "recording_paused" -> followPause(true)
+                "recording_resumed" -> followPause(false)
             }
 
             // Handle recording state
             if (status == "recording_started") {
+                // A burst or preview sent while the camera was in video turns into a recording
+                isBursting = false
                 isRecording = true
                 recordingStartTime = System.currentTimeMillis()
                 runOnUiThread {
@@ -572,6 +835,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
                 return
             }
             if (status == "recording_stopped") {
+                isBursting = false
                 isRecording = false
                 recordingTimerHandler.removeCallbacks(recordingTimerRunnable)
                 runOnUiThread {
@@ -581,8 +845,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
                 return
             }
 
-            // Stop recording timer if any other status comes in
-            if (isRecording && status != "recording_started") {
+            // Flash, flip and the like leave the recording running, only leaving video ends it
+            if (isRecording && status in RECORDING_ENDED_STATUSES) {
                 isRecording = false
                 recordingTimerHandler.removeCallbacks(recordingTimerRunnable)
             }
@@ -615,6 +879,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             "flash_on" -> "Flash ON"
             "flash_off" -> "Flash OFF"
             "flash_not_found" -> "Flash N/A"
+            "flash_low_battery" -> "Low battery"
             "recording_started" -> "\u25CF REC 00:00"
             "recording_stopped" -> "Recording saved"
             "video_camera_opened" -> "Video mode"
@@ -632,6 +897,11 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             "preview_capturing" -> "Capturing\u2026"
             "preview_ready" -> "Preview"
             "preview_failed" -> "Preview N/A"
+            "snap_taken" -> "Snap saved"
+            "snap_not_found" -> "Snap N/A"
+            "recording_paused" -> "Paused"
+            "recording_resumed" -> "Resumed"
+            "pause_not_found" -> "Pause N/A"
             "preview_deleted" -> "Deleted"
             "preview_delete_failed" -> "Delete failed"
             "preview_delete_denied" -> "Delete denied"
@@ -734,6 +1004,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_SCROLL &&
             event.isFromSource(InputDeviceCompat.SOURCE_ROTARY_ENCODER)) {
+            pinchDetector?.suppress(PINCH_SUPPRESS_MS, "bezel")
             val delta = -event.getAxisValue(MotionEventCompat.AXIS_SCROLL)
 
             // Queue rotation ticks — they arrive ~10ms apart from bezel
@@ -756,7 +1027,14 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         return super.onGenericMotionEvent(event)
     }
 
+    /** Logged beeps never shook the sensor, so unlike a buzz they don't pause pinch detection. */
+    private fun beep(ms: Int) {
+        if (!beepOnCountdown) return
+        toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, ms)
+    }
+
     private fun vibrate() {
+        pinchDetector?.blank(hapticDurationMs + FEEDBACK_TAIL_MS, "buzz")
         try {
             vibrator?.vibrate(VibrationEffect.createOneShot(hapticDurationMs, VibrationEffect.DEFAULT_AMPLITUDE))
         } catch (e: Exception) {

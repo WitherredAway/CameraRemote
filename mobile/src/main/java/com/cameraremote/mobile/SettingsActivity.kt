@@ -15,12 +15,6 @@ class SettingsActivity : AppCompatActivity() {
     companion object {
         private const val TAG = "SettingsActivity"
 
-        // Wearable Data Layer
-        private const val WEARABLE_SETTINGS_PATH = "/camera_remote/settings"
-        private const val KEY_HAPTIC_DURATION_MS = "haptic_duration_ms"
-        private const val KEY_DEFAULT_TIMER_SECONDS = "default_timer_seconds"
-        private const val KEY_VIBRATE_ON_COUNTDOWN = "vibrate_on_countdown"
-        private const val KEY_TIMESTAMP = "timestamp"
 
         // Validation ranges — Camera Control
         private const val CAMERA_LAUNCH_DELAY_MIN_MS = 100
@@ -37,8 +31,8 @@ class SettingsActivity : AppCompatActivity() {
         // Validation ranges — Watch
         private const val HAPTIC_DURATION_MIN_MS = 5
         private const val HAPTIC_DURATION_MAX_MS = 500
-        private const val TIMER_DURATION_MIN_SEC = 1
-        private const val TIMER_DURATION_MAX_SEC = 60
+        private const val PINCH_SENSITIVITY_MIN = -2
+        private const val PINCH_SENSITIVITY_MAX = 2
     }
 
     private lateinit var settings: SettingsManager
@@ -61,8 +55,9 @@ class SettingsActivity : AppCompatActivity() {
 
         // Watch section
         val hapticDurationInput = findViewById<EditText>(R.id.hapticDurationInput)
-        val defaultTimerInput = findViewById<EditText>(R.id.defaultTimerInput)
         val vibrateCountdownSwitch = findViewById<SwitchMaterial>(R.id.vibrateCountdownSwitch)
+        val beepCountdownSwitch = findViewById<SwitchMaterial>(R.id.beepCountdownSwitch)
+        val pinchSensitivityInput = findViewById<EditText>(R.id.pinchSensitivityInput)
 
         val saveButton = findViewById<MaterialButton>(R.id.saveSettingsButton)
 
@@ -77,13 +72,14 @@ class SettingsActivity : AppCompatActivity() {
 
         // Load current values - Watch
         hapticDurationInput.setText(settings.getHapticDurationMs().toString())
-        defaultTimerInput.setText(settings.getDefaultTimerSeconds().toString())
         vibrateCountdownSwitch.isChecked = settings.isVibrateOnCountdownEnabled()
+        beepCountdownSwitch.isChecked = settings.isBeepOnCountdownEnabled()
+        pinchSensitivityInput.setText(settings.getPinchSensitivity().toString())
 
         // Show save button when any setting changes
         val showSave = { saveButton.visibility = android.view.View.VISIBLE }
 
-        val switches = listOf(autoOpenCameraSwitch, shutterFallbackSwitch, vibrateCountdownSwitch)
+        val switches = listOf(autoOpenCameraSwitch, shutterFallbackSwitch, vibrateCountdownSwitch, beepCountdownSwitch)
         for (sw in switches) {
             sw.setOnCheckedChangeListener { _, _ -> showSave() }
         }
@@ -95,7 +91,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         val inputs = listOf(
             cameraLaunchDelayInput, burstCountInput, fallbackPositionInput, gestureTapDurationInput,
-            flashSubmenuDelayInput, hapticDurationInput, defaultTimerInput
+            flashSubmenuDelayInput, hapticDurationInput, pinchSensitivityInput
         )
         for (input in inputs) {
             input.addTextChangedListener(textWatcher)
@@ -144,10 +140,10 @@ class SettingsActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
 
-            // Validate Default Timer
-            val timerSec = defaultTimerInput.text.toString().trim().toIntOrNull()
-            if (timerSec == null || timerSec < TIMER_DURATION_MIN_SEC || timerSec > TIMER_DURATION_MAX_SEC) {
-                Toast.makeText(this, "Timer duration must be between $TIMER_DURATION_MIN_SEC and $TIMER_DURATION_MAX_SEC seconds", Toast.LENGTH_SHORT).show()
+            // Validate Pinch Sensitivity
+            val pinchSensitivity = pinchSensitivityInput.text.toString().trim().toIntOrNull()
+            if (pinchSensitivity == null || pinchSensitivity < PINCH_SENSITIVITY_MIN || pinchSensitivity > PINCH_SENSITIVITY_MAX) {
+                Toast.makeText(this, "Pinch sensitivity must be between $PINCH_SENSITIVITY_MIN and $PINCH_SENSITIVITY_MAX", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
 
@@ -160,35 +156,15 @@ class SettingsActivity : AppCompatActivity() {
             settings.setGestureTapDurationMs(gestureDur)
             settings.setFlashSubmenuDelayMs(flashDelay)
             settings.setHapticDurationMs(hapticDur)
-            settings.setDefaultTimerSeconds(timerSec)
             settings.setVibrateOnCountdownEnabled(vibrateCountdownSwitch.isChecked)
+            settings.setBeepOnCountdownEnabled(beepCountdownSwitch.isChecked)
+            settings.setPinchSensitivity(pinchSensitivity)
 
             // Sync watch settings via Wearable Data Layer
-            syncWatchSettings()
+            settings.syncToWatch()
 
             Toast.makeText(this, "Settings saved", Toast.LENGTH_SHORT).show()
             finish()
-        }
-    }
-
-    private fun syncWatchSettings() {
-        try {
-            val putReq = com.google.android.gms.wearable.PutDataMapRequest.create(WEARABLE_SETTINGS_PATH).apply {
-                dataMap.putInt(KEY_HAPTIC_DURATION_MS, settings.getHapticDurationMs())
-                dataMap.putInt(KEY_DEFAULT_TIMER_SECONDS, settings.getDefaultTimerSeconds())
-                dataMap.putBoolean(KEY_VIBRATE_ON_COUNTDOWN, settings.isVibrateOnCountdownEnabled())
-                dataMap.putLong(KEY_TIMESTAMP, System.currentTimeMillis())
-            }
-            com.google.android.gms.wearable.Wearable.getDataClient(this)
-                .putDataItem(putReq.asPutDataRequest().setUrgent())
-                .addOnSuccessListener {
-                    android.util.Log.d(TAG, "Watch settings synced")
-                }
-                .addOnFailureListener { e ->
-                    android.util.Log.e(TAG, "Failed to sync watch settings", e)
-                }
-        } catch (e: Exception) {
-            android.util.Log.e(TAG, "Failed to sync watch settings", e)
         }
     }
 }
