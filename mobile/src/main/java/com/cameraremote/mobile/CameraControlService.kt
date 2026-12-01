@@ -142,7 +142,7 @@ class CameraControlService : AccessibilityService() {
     private val startRecordingDescriptions = listOf("start recording", "record video")
     private val recordingTimeLabels = listOf("recording time")
     private val pauseLabels = listOf("pause", "pause recording")
-    private val resumeLabels = listOf("resume", "resume recording")
+    private val resumeLabels = listOf("resume", "resume recording", "continue recording")
     // Samsung's still button while recording is "Capture"
     private val snapshotLabels = listOf("capture", "snapshot", "take snapshot", "take photo", "take a photo while recording")
     private val switchCameraDescriptions = listOf(
