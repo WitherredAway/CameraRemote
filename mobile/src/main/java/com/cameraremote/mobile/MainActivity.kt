@@ -69,7 +69,11 @@ class MainActivity : AppCompatActivity() {
         // Show current version immediately
         try {
             val pInfo = packageManager.getPackageInfo(packageName, 0)
-            binding.updateTitle.text = "v${pInfo.versionName} \u2014 Checking for updates..."
+            binding.updateTitle.text = if (BuildConfig.UPDATE_CHECK) {
+                "v${pInfo.versionName} \u2014 Checking for updates..."
+            } else {
+                "v${pInfo.versionName}"
+            }
         } catch (_: Exception) {
             binding.updateTitle.text = "Checking for updates..."
         }
@@ -142,6 +146,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkForUpdates() {
+        if (!BuildConfig.UPDATE_CHECK) return
         val checker = UpdateChecker(this)
         checker.checkForUpdate { info ->
             runOnUiThread {
