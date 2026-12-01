@@ -19,6 +19,9 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.ImageButton
 import androidx.appcompat.app.AppCompatActivity
+import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.core.view.children
+import androidx.core.view.doOnLayout
 import androidx.core.view.InputDeviceCompat
 import androidx.core.view.MotionEventCompat
 import com.cameraremote.wear.databinding.ActivityRemoteBinding
@@ -38,6 +41,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlin.math.max
+import kotlin.math.min
 
 class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListener, DataClient.OnDataChangedListener {
 
@@ -67,6 +72,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
         private const val KEY_PINCH_SENSITIVITY = "pinch_sensitivity"
         private const val KEY_PINCH_TOGGLED_AT = "pinch_toggled_at"
+        private const val FIT_MARGIN_DP = 2
         private const val KEY_SETTINGS_TIMESTAMP = "timestamp"
 
         // Our own buzzes and screen taps jolt the watch too, so pinch detection skips them
@@ -210,6 +216,7 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         Log.d(TAG, "onCreate started")
         binding = ActivityRemoteBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.doOnLayout { fitToScreen() }
 
         // Apply Material You dynamic color to background only
         applyDynamicBackground()
@@ -963,6 +970,21 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         }
     }
 
+    /** The button ring has a fixed radius, so on a smaller watch it's shrunk evenly until it fits. */
+    private fun fitToScreen() {
+        val root = binding.root
+        val screenRadius = min(root.width, root.height) / 2f - FIT_MARGIN_DP * resources.displayMetrics.density
+        val reach = root.children.mapNotNull { child ->
+            val params = child.layoutParams as? ConstraintLayout.LayoutParams ?: return@mapNotNull null
+            if (params.circleConstraint == ConstraintLayout.LayoutParams.UNSET) return@mapNotNull null
+            params.circleRadius + max(child.width, child.height) / 2f
+        }.maxOrNull() ?: return
+        val scale = min(1f, screenRadius / reach)
+        Log.d(TAG, "Fit to screen: ${root.width}x${root.height}px, ring reaches ${reach.toInt()}px, scale=$scale")
+        root.scaleX = scale
+        root.scaleY = scale
+    }
+
     private fun applyDynamicBackground() {
         try {
             val typedArray = obtainStyledAttributes(intArrayOf(
@@ -971,6 +993,8 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
             val surfaceColor = typedArray.getColor(0, Color.BLACK)
             typedArray.recycle()
             binding.root.setBackgroundColor(surfaceColor)
+            // Shows around the remote when it's shrunk to fit
+            window.decorView.setBackgroundColor(surfaceColor)
             Log.d(TAG, "Applied Material You dynamic background")
         } catch (e: Exception) {
             Log.w(TAG, "Failed to apply dynamic background, using black", e)
