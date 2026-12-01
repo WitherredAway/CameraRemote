@@ -1015,10 +1015,9 @@ class RemoteActivity : AppCompatActivity(), MessageClient.OnMessageReceivedListe
         return super.onGenericMotionEvent(event)
     }
 
-    /** The speaker shakes the watch too, so pinch detection skips the beep like a buzz. */
+    /** Logged beeps never shook the sensor, so unlike a buzz they don't pause pinch detection. */
     private fun beep(ms: Int) {
         if (!beepOnCountdown) return
-        pinchDetector?.blank(ms + FEEDBACK_TAIL_MS, "beep")
         toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, ms)
     }
 
