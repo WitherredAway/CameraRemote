@@ -29,6 +29,7 @@ class SettingsManager(context: Context) {
         private const val KEY_BEEP_ON_COUNTDOWN = "beep_on_countdown"
         private const val KEY_PINCH_SHUTTER = "pinch_shutter_enabled"
         private const val KEY_PINCH_SENSITIVITY = "pinch_sensitivity"
+        private const val KEY_PINCH_PAUSES_RECORDING = "pinch_pauses_recording"
 
         // Default values
         private const val DEFAULT_CAMERA_LAUNCH_DELAY_MS = 1500
@@ -52,6 +53,7 @@ class SettingsManager(context: Context) {
                 dataMap.putBoolean(KEY_BEEP_ON_COUNTDOWN, isBeepOnCountdownEnabled())
                 dataMap.putBoolean(KEY_PINCH_SHUTTER, isPinchShutterEnabled())
                 dataMap.putInt(KEY_PINCH_SENSITIVITY, getPinchSensitivity())
+                dataMap.putBoolean(KEY_PINCH_PAUSES_RECORDING, isPinchPausesRecordingEnabled())
                 dataMap.putLong(KEY_TIMESTAMP, System.currentTimeMillis())
             }
             Wearable.getDataClient(appContext)
@@ -76,7 +78,8 @@ class SettingsManager(context: Context) {
         KEY_VIBRATE_ON_COUNTDOWN to isVibrateOnCountdownEnabled(),
         KEY_BEEP_ON_COUNTDOWN to isBeepOnCountdownEnabled(),
         KEY_PINCH_SHUTTER to isPinchShutterEnabled(),
-        KEY_PINCH_SENSITIVITY to getPinchSensitivity()
+        KEY_PINCH_SENSITIVITY to getPinchSensitivity(),
+        KEY_PINCH_PAUSES_RECORDING to isPinchPausesRecordingEnabled()
     )
 
     // --- Auto-Open Camera ---
@@ -169,5 +172,11 @@ class SettingsManager(context: Context) {
 
     fun setPinchSensitivity(sensitivity: Int) {
         prefs.edit().putInt(KEY_PINCH_SENSITIVITY, sensitivity).apply()
+    }
+
+    fun isPinchPausesRecordingEnabled(): Boolean = prefs.getBoolean(KEY_PINCH_PAUSES_RECORDING, false)
+
+    fun setPinchPausesRecordingEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PINCH_PAUSES_RECORDING, enabled).apply()
     }
 }
