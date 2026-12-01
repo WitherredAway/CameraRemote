@@ -5,12 +5,12 @@ plugins {
 
 android {
     namespace 'com.cameraremote.mobile'
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId "com.cameraremote.mobile"
         minSdk 26
-        targetSdk 34
+        targetSdk 36
         versionCode 5
         versionName "2.0.1"
         setProperty("archivesBaseName", "CameraRemote-Phone-v${versionName}")
