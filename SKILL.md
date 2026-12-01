@@ -35,18 +35,21 @@ export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 # Build both modules (debug)
 ./gradlew assembleDebug
 
-# Build individual modules
-./gradlew :mobile:assembleDebug
+# Build individual modules (phone has github and play flavors)
+./gradlew :mobile:assembleGithubDebug
 ./gradlew :wear:assembleDebug
+
+# Play Store bundles
+./gradlew :mobile:bundlePlayRelease :wear:bundleRelease
 
 # Clean build
 ./gradlew clean assembleDebug
 ```
 
 ## APK Output Locations
-- Phone: `mobile/build/outputs/apk/debug/CameraRemote-Phone-v{version}-debug.apk`
+- Phone: `mobile/build/outputs/apk/github/debug/CameraRemote-Phone-v{version}-github-debug.apk`
 - Watch: `wear/build/outputs/apk/debug/CameraRemote-Watch-v{version}-debug.apk`
-- Naming convention: `CameraRemote-{Phone|Watch}-v{version}.apk` (strip `-debug` suffix when delivering)
+- Naming convention: `CameraRemote-{Phone|Watch}-v{version}.apk` (strip the `-github-debug` / `-debug` suffix when delivering)
 
 ## Versioning
 - Current version: **1.0.0** (versionCode: 1)
