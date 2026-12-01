@@ -482,7 +482,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Double pinch with your watch hand to capture while this app is open. It presses the shutter, so it follows the timer and burst, and a double pinch during a countdown or burst cancels it. Turn it on with the hand button on the remote.\n\nThe default values should work. If it misses pinches or fires on its own, calibrate it to your wrist (about 1 minute)."
+                android:text="Double pinch with your watch hand to capture while this app is open. It presses the shutter, so it follows the timer and burst, and a double pinch during a countdown or burst cancels it. It's more reliable during a countdown with countdown vibration off in phone settings, since the beep doesn't block it. Turn it on with the hand button on the remote.\n\nThe default values should work. If it misses pinches or fires on its own, calibrate it to your wrist (about 1 minute)."
                 android:textColor="#B0B0B0"
                 android:textSize="11sp"
                 android:lineSpacingExtra="2dp"
