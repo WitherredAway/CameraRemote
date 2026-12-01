@@ -337,6 +337,9 @@ class MainActivity : AppCompatActivity() {
                 appendEnvironmentInfo(sb)
                 sb.appendLine()
 
+                // Up top, so the logcat below can't bury them
+                sb.appendLine(LabelCatalog(this@MainActivity).export())
+
                 sb.appendLine("=== WATCH COMMAND HISTORY (recent) ===")
                 sb.appendLine(CameraControlService.getCommandHistory())
                 sb.appendLine()
@@ -391,11 +394,10 @@ class MainActivity : AppCompatActivity() {
 
                 val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
                 val folder = saveToDownloads("CameraRemote-Logcat-$stamp.txt", sb.toString())
-                saveToDownloads("CameraRemote-Labels-$stamp.txt", LabelCatalog(this@MainActivity).export())
                 runOnUiThread {
                     Toast.makeText(
                         this@MainActivity,
-                        if (folder != null) "Logs and labels saved to $folder" else "Failed to create log file",
+                        if (folder != null) "Logs saved to $folder" else "Failed to create log file",
                         Toast.LENGTH_LONG,
                     ).show()
                 }
