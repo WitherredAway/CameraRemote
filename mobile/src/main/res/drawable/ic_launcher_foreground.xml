@@ -11,6 +11,6 @@
         android:translateY="33">
         <path
             android:fillColor="#FF0E1320"
-            android:pathData="M9 3 7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+            android:pathData="@string/camera_glyph_path" />
     </group>
 </vector>
