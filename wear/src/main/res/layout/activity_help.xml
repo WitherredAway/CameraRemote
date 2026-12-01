@@ -528,7 +528,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Phone app: Export Debug Logs, then post both files (logs + labels) in our Discord (discord.gg/gK6wQywwzb). Say which button, what you expected and what happened."
+                android:text="Phone app: Export Debug Logs, then post the file in our Discord (discord.gg/gK6wQywwzb). Say which button, what you expected and what happened."
                 android:textColor="#B0B0B0"
                 android:textSize="11sp"
                 android:lineSpacingExtra="2dp" />

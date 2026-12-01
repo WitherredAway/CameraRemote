@@ -766,7 +766,7 @@
             android:clickable="true"
             android:focusable="true"
             android:background="?selectableItemBackground"
-            android:text="Not working? Export Debug Logs and post both files (logs + labels) in our Discord. Say which button, what you expected and what happened instead."
+            android:text="Not working? Export Debug Logs and post the file in our Discord. Say which button, what you expected and what happened instead."
             android:textSize="13sp"
             android:textColor="?colorPrimary" />
 
