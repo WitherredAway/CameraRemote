@@ -22,6 +22,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import com.cameraremote.mobile.databinding.ActivityMainBinding
 import com.google.android.gms.wearable.Wearable
 import com.google.android.material.color.DynamicColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -79,14 +80,7 @@ class MainActivity : AppCompatActivity() {
             binding.updateTitle.text = "Checking for updates..."
         }
 
-        binding.enableServiceButton.setOnClickListener {
-            try {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to open accessibility settings", e)
-                Toast.makeText(this, "Could not open settings", Toast.LENGTH_SHORT).show()
-            }
-        }
+        binding.enableServiceButton.setOnClickListener { showAccessibilityDisclosure() }
 
         binding.settingsButton.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
@@ -108,6 +102,23 @@ class MainActivity : AppCompatActivity() {
 
         checkForUpdates()
         requestPermissionsIfNeeded()
+    }
+
+    /** Play requires a prominent disclosure and consent before sending users to enable the service. */
+    private fun showAccessibilityDisclosure() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.accessibility_disclosure_title)
+            .setMessage(R.string.accessibility_disclosure_message)
+            .setPositiveButton(R.string.accessibility_disclosure_agree) { _, _ ->
+                try {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to open accessibility settings", e)
+                    Toast.makeText(this, "Could not open settings", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun requestPermissionsIfNeeded() {
