@@ -153,6 +153,8 @@ class CameraControlService : AccessibilityService() {
         "facing", "switch lens", "lens switch",
         "reverse camera", "camera facing", "switch"
     )
+    // Menu items that count as "on", best first. Aura lights are vivo's
+    private val flashOnOptions = listOf("flash on", "aura light always on", "aura screen light", "on")
     private val flashDescriptions = listOf(
         "flash mode", "toggle flash", "flash button",
         "flash off", "flash on", "flash auto"
@@ -1096,6 +1098,31 @@ class CameraControlService : AccessibilityService() {
                     rootNode.recycle()
                     return
                 }
+            }
+        }
+
+        // Strategy 2b (vivo): menu items read "Selected X" / "Not selected X"
+        val menuOptions = allNodes.filter { it.isVisibleToUser }.mapNotNull { node ->
+            val desc = node.contentDescription?.toString()?.trim()?.lowercase() ?: return@mapNotNull null
+            val name = when {
+                desc.startsWith("not selected ") -> desc.removePrefix("not selected ")
+                desc.startsWith("selected ") -> desc.removePrefix("selected ")
+                else -> return@mapNotNull null
+            }
+            name to node
+        }
+        val wanted = if (wantOn) flashOnOptions else listOf("off")
+        val option = wanted.firstNotNullOfOrNull { want -> menuOptions.firstOrNull { it.first == want } }
+        if (option != null) {
+            val bounds = android.graphics.Rect()
+            option.second.getBoundsInScreen(bounds)
+            Log.d(TAG, "Flash submenu (menu item): found '${option.first}' at $bounds")
+            if (tryClickOrTap(option.second, bounds)) {
+                flashOn = wantOn
+                sendStatusToWatch(if (flashOn) "flash_on" else "flash_off")
+                recycleNodes(allNodes)
+                rootNode.recycle()
+                return
             }
         }
 
