@@ -152,43 +152,7 @@ class MainActivity : AppCompatActivity() {
                     binding.updateSubtitle.text = "v${info.currentVersion} \u2192 v${info.latestVersion}"
                     binding.updateButtonsRow.visibility = View.VISIBLE
 
-                    binding.updateButton.setOnClickListener {
-                        if (info.downloadUrl.isNotEmpty()) {
-                            checker.downloadAndInstall(info.downloadUrl)
-                            binding.updateButton.isEnabled = false
-                            binding.updateButton.text = "Downloading..."
-                        }
-                    }
-
-                    if (info.watchDownloadUrl.isNotEmpty()) {
-                        binding.updateWatchButton.visibility = View.VISIBLE
-                        binding.updateWatchButton.setOnClickListener {
-                            binding.updateWatchButton.isEnabled = false
-                            binding.updateWatchButton.text = "Downloading..."
-                            checker.downloadWatchApk(info.watchDownloadUrl) { file ->
-                                runOnUiThread {
-                                    if (file != null) {
-                                        binding.updateWatchButton.text = "Downloaded"
-                                        Toast.makeText(
-                                            this,
-                                            "Watch APK saved to ${file.absolutePath}",
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                    } else {
-                                        binding.updateWatchButton.isEnabled = true
-                                        binding.updateWatchButton.text = "Watch APK"
-                                        Toast.makeText(
-                                            this,
-                                            "Failed to download watch APK",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        binding.updateWatchButton.visibility = View.GONE
-                    }
+                    binding.updateButton.setOnClickListener { openUrl(info.releaseUrl) }
                 } else if (info != null) {
                     val versionName = info.currentVersion.ifEmpty {
                         try {

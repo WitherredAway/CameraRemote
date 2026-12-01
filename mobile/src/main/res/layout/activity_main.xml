@@ -159,25 +159,12 @@
                     android:layout_width="0dp"
                     android:layout_height="36dp"
                     android:layout_weight="1"
-                    android:text="Phone APK"
+                    android:text="Get update"
                     android:textAllCaps="false"
                     android:textSize="12sp"
                     android:minWidth="0dp"
                     android:paddingHorizontal="8dp"
                     android:layout_marginEnd="4dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/updateWatchButton"
-                    android:layout_width="0dp"
-                    android:layout_height="36dp"
-                    android:layout_weight="1"
-                    android:text="Watch APK"
-                    android:textAllCaps="false"
-                    android:textSize="12sp"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="8dp"
-                    android:layout_marginStart="4dp"
-                    style="?attr/materialButtonOutlinedStyle" />
             </LinearLayout>
 
             <View
