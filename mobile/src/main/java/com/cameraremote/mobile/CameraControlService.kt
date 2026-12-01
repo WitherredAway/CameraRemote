@@ -291,7 +291,7 @@ class CameraControlService : AccessibilityService() {
     }
 
     /**
-     * Samsung keeps the flash state in the flash button's text, e.g. BACK_TORCH_OFF, so a
+     * The flash button's label holds its state ([readFlashButtonText]), so a
      * change made on the phone reaches the watch. Auto and unknown texts are left alone.
      */
     private fun reportFlashChange(root: AccessibilityNodeInfo) {
@@ -305,18 +305,25 @@ class CameraControlService : AccessibilityService() {
         sendStatusToWatch(if (on) "phone_flash_on" else "phone_flash_off")
     }
 
+    /** Samsung: desc "Flash", text "BACK_TORCH_OFF". vivo: desc "Flash,Off" or "Flash,Flash on". */
     private fun readFlashButtonText(root: AccessibilityNodeInfo): String? {
         val nodes = root.findAccessibilityNodeInfosByText("flash")
-        val text = nodes.firstOrNull { it.contentDescription?.toString().equals("flash", ignoreCase = true) }
-            ?.text?.toString()?.uppercase()
+        val text = nodes.firstNotNullOfOrNull { node ->
+            val desc = node.contentDescription?.toString()?.trim() ?: return@firstNotNullOfOrNull null
+            when {
+                desc.equals("flash", ignoreCase = true) -> node.text?.toString()
+                desc.startsWith("flash,", ignoreCase = true) -> desc.substringAfter(',').trim()
+                else -> null
+            }
+        }?.uppercase()
         for (node in nodes) node.recycle()
         return text
     }
 
     private fun flashStateOf(text: String?): Boolean? = when {
         text == null -> null
-        text.endsWith("_ON") -> true
-        text.endsWith("_OFF") -> false
+        text == "ON" || text.endsWith("_ON") || text.endsWith(" ON") -> true
+        text == "OFF" || text.endsWith("_OFF") || text.endsWith(" OFF") -> false
         else -> null
     }
 
