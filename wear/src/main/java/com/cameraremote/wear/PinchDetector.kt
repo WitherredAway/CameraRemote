@@ -13,7 +13,14 @@ import kotlin.math.sqrt
  * A sharp "click" in the motion signal, e.g. thumb and finger tapping together.
  * [rotation] is how fast the wrist was turning when it started, in rad/s.
  */
-data class PinchPeak(val timeMs: Long, val strength: Float, val rotation: Float = 0f, val durationMs: Long = 0) {
+data class PinchPeak(
+    val timeMs: Long,
+    val strength: Float,
+    val rotation: Float = 0f,
+    val durationMs: Long = 0,
+    /** When the run above the floor ended, which is after [timeMs] for a long tap. */
+    val endMs: Long = timeMs
+) {
     fun describe() = "strength=${"%.2f".format(strength)} rotation=${"%.2f".format(rotation)} duration=${durationMs}ms"
 }
 
@@ -136,7 +143,7 @@ class PeakPicker(var floor: Float) {
         if (!inPeak) return null
         inPeak = false
         reboundUntil = peakTime + REBOUND_MS
-        return PinchPeak(peakTime, peakStrength, runRotation, lastTime - runStart)
+        return PinchPeak(peakTime, peakStrength, runRotation, lastTime - runStart, lastTime)
     }
 
     private companion object {
@@ -209,7 +216,8 @@ class DoublePinchRule(
     /** Fires a pending double pinch once the quiet after it has passed. */
     fun tick(timeMs: Long) {
         val (a, b) = pending ?: return
-        if (timeMs - b.timeMs < profile.quietMs) return
+        // From the end of the second tap, so a long one can't eat into the quiet after it
+        if (timeMs - b.endMs < profile.quietMs) return
         pending = null
         log("double pinch: gap=${b.timeMs - a.timeMs}ms")
         onDoublePinch(a, b)
