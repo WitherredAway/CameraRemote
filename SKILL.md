@@ -35,22 +35,25 @@ export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 # Build both modules (debug)
 ./gradlew assembleDebug
 
-# Build individual modules
-./gradlew :mobile:assembleDebug
+# Build individual modules (phone has github and play flavors)
+./gradlew :mobile:assembleGithubDebug
 ./gradlew :wear:assembleDebug
+
+# Play Store bundles
+./gradlew :mobile:bundlePlayRelease :wear:bundleRelease
 
 # Clean build
 ./gradlew clean assembleDebug
 ```
 
 ## APK Output Locations
-- Phone: `mobile/build/outputs/apk/debug/CameraRemote-Phone-v{version}-debug.apk`
+- Phone: `mobile/build/outputs/apk/github/debug/CameraRemote-Phone-v{version}-github-debug.apk`
 - Watch: `wear/build/outputs/apk/debug/CameraRemote-Watch-v{version}-debug.apk`
-- Naming convention: `CameraRemote-{Phone|Watch}-v{version}.apk` (strip `-debug` suffix when delivering)
+- Naming convention: `CameraRemote-{Phone|Watch}-v{version}.apk` (strip the `-github-debug` / `-debug` suffix when delivering)
 
 ## Versioning
 - Current version: **1.0.0** (versionCode: 1)
-- Version is set in both `mobile/build.gradle` and `wear/build.gradle`
+- Version is set once in the root `build.gradle` (`appVersionCode`, `appVersionName`). The watch's version code is `1000000 + appVersionCode` so it never collides with the phone's on Play
 - APK filenames include version via `archivesBaseName` property
 - **Rule**: Only bump version once per release cycle. Don't bump more than once before a release.
 

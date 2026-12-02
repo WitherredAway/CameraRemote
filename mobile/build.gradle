@@ -5,16 +5,28 @@ plugins {
 
 android {
     namespace 'com.cameraremote.mobile'
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId "com.cameraremote.mobile"
         minSdk 26
-        targetSdk 34
-        versionCode 5
-        versionName "2.0.1"
+        targetSdk 36
+        versionCode appVersionCode
+        versionName appVersionName
         setProperty("archivesBaseName", "CameraRemote-Phone-v${versionName}")
         buildConfigField "String", "BUILD_TIMESTAMP", "\"${new Date().format('yyyy-MM-dd HH:mm z', TimeZone.getTimeZone('UTC'))}\""
+    }
+
+    flavorDimensions = ["distribution"]
+    productFlavors {
+        github {
+            dimension "distribution"
+            buildConfigField "boolean", "UPDATE_CHECK", "true"
+        }
+        play {
+            dimension "distribution"
+            buildConfigField "boolean", "UPDATE_CHECK", "false"
+        }
     }
 
     buildTypes {

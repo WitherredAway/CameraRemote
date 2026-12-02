@@ -2,4 +2,7 @@
 <resources>
     <string name="app_name">CameraRemote</string>
     <string name="accessibility_service_description">CameraRemote uses this service to control your default camera app from your watch. It finds and taps camera buttons (shutter, flash, switch camera) when you press controls on your WearOS watch.</string>
+    <string name="accessibility_disclosure_title">Let CameraRemote control your camera app?</string>
+    <string name="accessibility_disclosure_message">CameraRemote uses Android\'s Accessibility Service so your watch can control the camera app on this phone.\n\nWhen you use the remote or a tile on your watch, it reads the camera app\'s on-screen buttons and labels to find controls like the shutter, flash, timer and video mode, and taps or pinches the screen for you. It also reads the camera app\'s short pop-up messages, like a low battery warning for flash.\n\nIn other apps, it only checks which app is open. It never reads what you type or what other apps show.\n\nIt keeps a list of the camera button labels it has seen, on your phone only, so debug logs can show them. That list isn\'t backed up, and nothing it reads is shared with anyone. Only the camera\'s state is sent to your watch, and the labels and camera screen layout go into debug logs only when you export them yourself.\n\nTap Agree, then turn on CameraRemote on the next screen.</string>
+    <string name="accessibility_disclosure_agree">Agree</string>
 </resources>

@@ -41,6 +41,7 @@ class SettingsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         DynamicColors.applyToActivityIfAvailable(this)
         setContentView(R.layout.activity_settings)
+        findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0).padForSystemBars()
 
         settings = SettingsManager(this)
 

@@ -22,6 +22,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import com.cameraremote.mobile.databinding.ActivityMainBinding
 import com.google.android.gms.wearable.Wearable
 import com.google.android.material.color.DynamicColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,6 +50,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.padForSystemBars()
 
         try {
             val sdf = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm z", java.util.Locale.US)
@@ -69,19 +71,16 @@ class MainActivity : AppCompatActivity() {
         // Show current version immediately
         try {
             val pInfo = packageManager.getPackageInfo(packageName, 0)
-            binding.updateTitle.text = "v${pInfo.versionName} \u2014 Checking for updates..."
+            binding.updateTitle.text = if (BuildConfig.UPDATE_CHECK) {
+                "v${pInfo.versionName} \u2014 Checking for updates..."
+            } else {
+                "v${pInfo.versionName}"
+            }
         } catch (_: Exception) {
             binding.updateTitle.text = "Checking for updates..."
         }
 
-        binding.enableServiceButton.setOnClickListener {
-            try {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to open accessibility settings", e)
-                Toast.makeText(this, "Could not open settings", Toast.LENGTH_SHORT).show()
-            }
-        }
+        binding.enableServiceButton.setOnClickListener { showAccessibilityDisclosure() }
 
         binding.settingsButton.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
@@ -103,6 +102,23 @@ class MainActivity : AppCompatActivity() {
 
         checkForUpdates()
         requestPermissionsIfNeeded()
+    }
+
+    /** Play requires a prominent disclosure and consent before sending users to enable the service. */
+    private fun showAccessibilityDisclosure() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.accessibility_disclosure_title)
+            .setMessage(R.string.accessibility_disclosure_message)
+            .setPositiveButton(R.string.accessibility_disclosure_agree) { _, _ ->
+                try {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to open accessibility settings", e)
+                    Toast.makeText(this, "Could not open settings", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun requestPermissionsIfNeeded() {
@@ -142,6 +158,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkForUpdates() {
+        if (!BuildConfig.UPDATE_CHECK) return
         val checker = UpdateChecker(this)
         checker.checkForUpdate { info ->
             runOnUiThread {
@@ -152,43 +169,7 @@ class MainActivity : AppCompatActivity() {
                     binding.updateSubtitle.text = "v${info.currentVersion} \u2192 v${info.latestVersion}"
                     binding.updateButtonsRow.visibility = View.VISIBLE
 
-                    binding.updateButton.setOnClickListener {
-                        if (info.downloadUrl.isNotEmpty()) {
-                            checker.downloadAndInstall(info.downloadUrl)
-                            binding.updateButton.isEnabled = false
-                            binding.updateButton.text = "Downloading..."
-                        }
-                    }
-
-                    if (info.watchDownloadUrl.isNotEmpty()) {
-                        binding.updateWatchButton.visibility = View.VISIBLE
-                        binding.updateWatchButton.setOnClickListener {
-                            binding.updateWatchButton.isEnabled = false
-                            binding.updateWatchButton.text = "Downloading..."
-                            checker.downloadWatchApk(info.watchDownloadUrl) { file ->
-                                runOnUiThread {
-                                    if (file != null) {
-                                        binding.updateWatchButton.text = "Downloaded"
-                                        Toast.makeText(
-                                            this,
-                                            "Watch APK saved to ${file.absolutePath}",
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                    } else {
-                                        binding.updateWatchButton.isEnabled = true
-                                        binding.updateWatchButton.text = "Watch APK"
-                                        Toast.makeText(
-                                            this,
-                                            "Failed to download watch APK",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        binding.updateWatchButton.visibility = View.GONE
-                    }
+                    binding.updateButton.setOnClickListener { openUrl(info.releaseUrl) }
                 } else if (info != null) {
                     val versionName = info.currentVersion.ifEmpty {
                         try {
