@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Camera labels read by the accessibility service stay on the phone -->
+<full-backup-content>
+    <exclude domain="file" path="camera_labels.tsv" />
+</full-backup-content>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Camera labels read by the accessibility service stay on the phone -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="camera_labels.tsv" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="camera_labels.tsv" />
+    </device-transfer>
+</data-extraction-rules>
