@@ -1629,7 +1629,7 @@ class CameraControlService : AccessibilityService() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val notification = NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("Camera Remote")
                 .setContentText("Accessibility service stopped. Tap to re-enable.")
                 .setContentIntent(pendingIntent)
