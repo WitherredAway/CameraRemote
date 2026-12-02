@@ -24,6 +24,9 @@ class LogCollectorService : WearableListenerService() {
         appendLine("Watch: ${Build.MANUFACTURER} ${Build.MODEL}")
         appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         appendLine("Firmware: ${Build.DISPLAY}")
+        val metrics = resources.displayMetrics
+        appendLine("Screen: ${metrics.widthPixels}x${metrics.heightPixels} @ ${metrics.densityDpi}dpi " +
+            "(${resources.configuration.screenWidthDp}dp wide)")
         try {
             val pInfo = packageManager.getPackageInfo(packageName, 0)
             appendLine("Watch app version: ${pInfo.versionName} (code ${pInfo.longVersionCode})")

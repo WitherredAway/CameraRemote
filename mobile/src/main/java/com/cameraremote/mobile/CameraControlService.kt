@@ -2,6 +2,7 @@ package com.cameraremote.mobile
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.ActivityNotFoundException
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
@@ -11,6 +12,7 @@ import android.graphics.Matrix
 import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.MediaStore
 import android.util.DisplayMetrics
 import android.util.Log
@@ -140,9 +142,9 @@ class CameraControlService : AccessibilityService() {
     private val startRecordingDescriptions = listOf("start recording", "record video")
     private val recordingTimeLabels = listOf("recording time")
     private val pauseLabels = listOf("pause", "pause recording")
-    private val resumeLabels = listOf("resume", "resume recording")
+    private val resumeLabels = listOf("resume", "resume recording", "continue recording")
     // Samsung's still button while recording is "Capture"
-    private val snapshotLabels = listOf("capture", "snapshot", "take snapshot", "take photo")
+    private val snapshotLabels = listOf("capture", "snapshot", "take snapshot", "take photo", "take a photo while recording")
     private val switchCameraDescriptions = listOf(
         "switch camera", "flip camera", "toggle camera", "front camera",
         "rear camera", "rotate camera", "selfie",
@@ -151,6 +153,8 @@ class CameraControlService : AccessibilityService() {
         "facing", "switch lens", "lens switch",
         "reverse camera", "camera facing", "switch"
     )
+    // Menu items that count as "on", best first. Aura lights are vivo's
+    private val flashOnOptions = listOf("flash on", "aura light always on", "aura screen light", "on")
     private val flashDescriptions = listOf(
         "flash mode", "toggle flash", "flash button",
         "flash off", "flash on", "flash auto"
@@ -159,8 +163,9 @@ class CameraControlService : AccessibilityService() {
         "video", "record", "video mode", "switch to video",
         "start recording", "record video", "movie", "camcorder"
     )
-    private val videoModeLabels = listOf("video", "video mode", "movie")
-    private val photoModeLabels = listOf("photo", "photo mode")
+    // "x mode" first, so a mode tab wins over an unrelated button that's just "Photo"
+    private val videoModeLabels = listOf("video mode", "video", "movie")
+    private val photoModeLabels = listOf("photo mode", "photo")
     private val photoModeDescriptions = listOf(
         "photo", "photo mode", "switch to photo", "camera mode"
     )
@@ -290,7 +295,7 @@ class CameraControlService : AccessibilityService() {
     }
 
     /**
-     * Samsung keeps the flash state in the flash button's text, e.g. BACK_TORCH_OFF, so a
+     * The flash button's label holds its state ([readFlashButtonText]), so a
      * change made on the phone reaches the watch. Auto and unknown texts are left alone.
      */
     private fun reportFlashChange(root: AccessibilityNodeInfo) {
@@ -304,18 +309,28 @@ class CameraControlService : AccessibilityService() {
         sendStatusToWatch(if (on) "phone_flash_on" else "phone_flash_off")
     }
 
+    /** Samsung: desc "Flash", text "BACK_TORCH_OFF". vivo: desc "Flash,Off" or "Flash,Flash on". */
     private fun readFlashButtonText(root: AccessibilityNodeInfo): String? {
         val nodes = root.findAccessibilityNodeInfosByText("flash")
-        val text = nodes.firstOrNull { it.contentDescription?.toString().equals("flash", ignoreCase = true) }
-            ?.text?.toString()?.uppercase()
+        val text = nodes.firstNotNullOfOrNull { node ->
+            val desc = node.contentDescription?.toString()?.trim() ?: return@firstNotNullOfOrNull null
+            when {
+                desc.equals("flash", ignoreCase = true) -> node.text?.toString()
+                desc.startsWith("flash,", ignoreCase = true) -> desc.substringAfter(',').trim()
+                else -> null
+            }
+        }?.uppercase()
         for (node in nodes) node.recycle()
         return text
     }
 
     private fun flashStateOf(text: String?): Boolean? = when {
         text == null -> null
-        text.endsWith("_ON") -> true
-        text.endsWith("_OFF") -> false
+        text == "OFF" || text.endsWith("_OFF") || text.endsWith(" OFF") -> false
+        "AUTO" in text -> null
+        text == "ON" || text.endsWith("_ON") || text.endsWith(" ON") -> true
+        // vivo's "Aura screen light"
+        "LIGHT" in text -> true
         else -> null
     }
 
@@ -412,6 +427,19 @@ class CameraControlService : AccessibilityService() {
         }
     }
 
+    /** Like startActivity, but wakes the screen first when it's off. */
+    private fun startCamera(intent: Intent) {
+        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (power.isInteractive) {
+            startActivity(intent)
+            return
+        }
+        // Resolved here so a missing camera still throws to the caller's fallback
+        if (intent.resolveActivity(packageManager) == null) throw ActivityNotFoundException(intent.action)
+        Log.d(TAG, "startCamera: screen is off, waking it first")
+        startActivity(WakeScreenActivity.wrap(this, intent))
+    }
+
     private fun openCamera() {
         // Leaving video ends a recording, same as the watch assumes
         isRecording = false
@@ -421,7 +449,7 @@ class CameraControlService : AccessibilityService() {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             Log.d(TAG, "openCamera: launching STILL_IMAGE_CAMERA intent")
-            startActivity(intent)
+            startCamera(intent)
             sendStatusToWatch("camera_opened")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to open camera with STILL_IMAGE intent", e)
@@ -430,7 +458,7 @@ class CameraControlService : AccessibilityService() {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 Log.d(TAG, "openCamera: trying IMAGE_CAPTURE fallback")
-                startActivity(fallback)
+                startCamera(fallback)
                 sendStatusToWatch("camera_opened")
             } catch (e2: Exception) {
                 Log.e(TAG, "Failed to open camera (fallback)", e2)
@@ -446,7 +474,7 @@ class CameraControlService : AccessibilityService() {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             Log.d(TAG, "openVideoCamera: launching VIDEO_CAMERA intent")
-            startActivity(intent)
+            startCamera(intent)
             sendStatusToWatch("video_camera_opened")
             handler.postDelayed({ ensureVideoMode() }, settings.getCameraLaunchDelayMs().toLong())
         } catch (e: Exception) {
@@ -533,8 +561,12 @@ class CameraControlService : AccessibilityService() {
         }
     }
 
-    private fun matchesLabel(value: String, label: String): Boolean =
-        value == label || (value.startsWith(label) && value.getOrNull(label.length) in listOf(',', ';', '.', '('))
+    /** Spaces are ignored, since e.g. vivo labels its mode tabs "VideoMode". */
+    private fun matchesLabel(value: String, label: String): Boolean {
+        val v = value.replace(" ", "")
+        val l = label.replace(" ", "")
+        return v == l || (v.startsWith(l) && v.getOrNull(l.length) in listOf(',', ';', '.', '('))
+    }
 
     /**
      * Snapshot every labelled node on the current screen (package, view id, description,
@@ -1069,6 +1101,31 @@ class CameraControlService : AccessibilityService() {
                     rootNode.recycle()
                     return
                 }
+            }
+        }
+
+        // Strategy 2b (vivo): menu items read "Selected X" / "Not selected X"
+        val menuOptions = allNodes.filter { it.isVisibleToUser }.mapNotNull { node ->
+            val desc = node.contentDescription?.toString()?.trim()?.lowercase() ?: return@mapNotNull null
+            val name = when {
+                desc.startsWith("not selected ") -> desc.removePrefix("not selected ")
+                desc.startsWith("selected ") -> desc.removePrefix("selected ")
+                else -> return@mapNotNull null
+            }
+            name to node
+        }
+        val wanted = if (wantOn) flashOnOptions else listOf("off")
+        val option = wanted.firstNotNullOfOrNull { want -> menuOptions.firstOrNull { it.first == want } }
+        if (option != null) {
+            val bounds = android.graphics.Rect()
+            option.second.getBoundsInScreen(bounds)
+            Log.d(TAG, "Flash submenu (menu item): found '${option.first}' at $bounds")
+            if (tryClickOrTap(option.second, bounds)) {
+                flashOn = wantOn
+                sendStatusToWatch(if (flashOn) "flash_on" else "flash_off")
+                recycleNodes(allNodes)
+                rootNode.recycle()
+                return
             }
         }
 

@@ -331,7 +331,7 @@ class MainActivity : AppCompatActivity() {
                 sb.appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
                 try {
                     val pInfo = packageManager.getPackageInfo(packageName, 0)
-                    sb.appendLine("App version: ${pInfo.versionName} (code ${pInfo.longVersionCode})")
+                    sb.appendLine("App version: ${pInfo.versionName} (code ${PackageInfoCompat.getLongVersionCode(pInfo)})")
                 } catch (_: Exception) {}
                 sb.appendLine("Accessibility service running: ${CameraControlService.isRunning}")
                 appendEnvironmentInfo(sb)
