@@ -53,7 +53,7 @@ export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 
 ## Versioning
 - Current version: **1.0.0** (versionCode: 1)
-- Version is set in both `mobile/build.gradle` and `wear/build.gradle`
+- Version is set once in the root `build.gradle` (`appVersionCode`, `appVersionName`). The watch's version code is `1000000 + appVersionCode` so it never collides with the phone's on Play
 - APK filenames include version via `archivesBaseName` property
 - **Rule**: Only bump version once per release cycle. Don't bump more than once before a release.
 

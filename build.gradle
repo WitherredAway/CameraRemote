@@ -1,6 +1,8 @@
 buildscript {
     ext {
         kotlin_version = '1.9.22'
+        appVersionCode = 5
+        appVersionName = '2.0.1'
     }
 }
 

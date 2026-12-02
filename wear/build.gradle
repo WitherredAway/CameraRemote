@@ -11,8 +11,9 @@ android {
         applicationId "com.cameraremote.mobile"
         minSdk 30
         targetSdk 35
-        versionCode 5
-        versionName "2.0.1"
+        // Play needs the phone and watch bundles to have different version codes
+        versionCode 1000000 + appVersionCode
+        versionName appVersionName
         setProperty("archivesBaseName", "CameraRemote-Watch-v${versionName}")
         buildConfigField "String", "BUILD_TIMESTAMP", "\"${new Date().format('yyyy-MM-dd HH:mm z', TimeZone.getTimeZone('UTC'))}\""
     }
